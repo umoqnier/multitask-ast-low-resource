@@ -20,10 +20,12 @@ from data.processors import (
     MapugungunProcessor,
     NahuatlProcessor,
     QuechuaProcessor,
+    normalize_entry,
 )
 from utils.configs import (
     AN4_PATH,
     DATASET_DOWNLOAD_REGISTRY,
+    LANG_CODES,
     MAPUCHE_ID,
     NAHUATL_PATH,
     QUECHUA_PATH,
@@ -179,13 +181,15 @@ def build(out, task, max_examples, language_mode, streaming, download):
                 processor_args = {
                     "name": config["name"],
                     "out_dir": Path(out) / Path(config["out_manifests_subdir"]),
+                    # All processors accept it; passing it lets them stop early
+                    # instead of building entries we only keep via the trim below.
+                    "max_examples": max_examples,
                     **config["kwargs"],
                 }
 
                 # 2. Inject streaming flag only if the processor is Mapugungun (or supports streaming)
                 if config["class"] == MapugungunProcessor:
                     processor_args["streaming"] = streaming
-                    processor_args["max_examples"] = max_examples
 
                 console.print(f"[yellow]⚙️ Processing {config['name']}...[/yellow]")
                 logger.info(f"Processor args = {processor_args}")
@@ -196,9 +200,11 @@ def build(out, task, max_examples, language_mode, streaming, download):
                 )
                 lang_entries = processor.process(task=task)
 
-                # Proportional sampling if max_examples is set
-                # (Mapudungun budget is allocated inside the processor using the
-                # real HF split sizes, so don't trim it a second time)
+                # Proportional safety-net trim if max_examples is set.
+                # (Mapudungun allocates its budget inside the processor using the
+                # real HF split sizes, so don't trim it a second time; Nahuatl
+                # already self-caps to these exact limits and stops cutting audio
+                # early, so the trim is a no-op there.)
                 if max_examples and config["class"] is not MapugungunProcessor:
                     logger.info(
                         f"Applying proportional sampling (total budget: {max_examples})"
@@ -215,8 +221,14 @@ def build(out, task, max_examples, language_mode, streaming, download):
 
                 logger.info(f"Writing manifest for {config['name']}")
 
+                # Manifests are the single source of truth: task + language IDs are
+                # written here so the training path only has to read them.
+                lang = LANG_CODES[lang_code]
                 for split, path in manifest_paths.items():
-                    write_manifest(path, lang_entries[split])
+                    write_manifest(
+                        path,
+                        [normalize_entry(e, lang, task) for e in lang_entries[split]],
+                    )
                     console.print(
                         f"\n[bold green]✅ Success![/bold green] Manifests written to [bold]{path}[/bold]"
                     )
