@@ -17,8 +17,11 @@ _LHOTSE_BASE = {
     "text_field": "text",
     "lang_field": "target_lang",
     "use_bucketing": True,
-    "bucket_duration_bins": [5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0],
-    "num_buckets": 7,
+    # Bins from the ASR corpus duration percentiles (81914 segs, 109.5 h:
+    # p10 2.0 / p50 4.3 / p90 8.2 / p99 14 s; max_duration caps the rest). The
+    # previous 5..40 bins left ~57% of cuts in one bucket and padded the rest.
+    "bucket_duration_bins": [1.0, 2.0, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0, 30.0],
+    "num_buckets": 9,
     "shuffle_buffer_size": 10000,
     "bucket_buffer_size": 20000,
 }
@@ -35,6 +38,8 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
         batch_size: int = 8,
         num_workers: int = 4,
         batch_duration: float = 60.0,
+        fault_tolerant: bool = True,
+        print_batches: int = 0,
     ):
         super().__init__()
         self.tokenizer = tokenizer
@@ -47,6 +52,8 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
         # Seconds of audio per GPU batch during training: the per-env memory knob
         # (12GB ~45-60, 24GB ~120-180). Under DDP it applies per rank.
         self.batch_duration = batch_duration
+        self.fault_tolerant = fault_tolerant
+        self.print_batches = print_batches
 
     @property
     def manifests(self):
@@ -57,7 +64,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
             "test": os.path.join(base, "test_manifest.json"),
         }
 
-    def _setup_dataloader(self, config: dict):
+    def _setup_dataloader(self, config: dict, split: str):
         rank = self.trainer.global_rank if self.trainer else 0
         world_size = self.trainer.world_size if self.trainer else 1
         return get_lhotse_dataloader_from_config(
@@ -65,7 +72,10 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
             global_rank=rank,
             world_size=world_size,
             dataset=MyCanaryPromptedAudioToTextLhotseDataset(
-                self.tokenizer, self.prompt_formatter
+                self.tokenizer,
+                self.prompt_formatter,
+                fault_tolerant=self.fault_tolerant,
+                print_batches=self.print_batches if split == "train" else 0,
             ),
         )
 
@@ -84,7 +94,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
             "shuffle": True,
             "pin_memory": True,
         }
-        return self._setup_dataloader(cfg)
+        return self._setup_dataloader(cfg, "train")
 
     def val_dataloader(self):
         cfg = {
@@ -102,7 +112,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
             "shuffle": False,
             "pin_memory": False,
         }
-        return self._setup_dataloader(cfg)
+        return self._setup_dataloader(cfg, "validation")
 
     def test_dataloader(self):
         cfg = {
@@ -117,7 +127,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
             "shuffle": False,
             "pin_memory": False,
         }
-        return self._setup_dataloader(cfg)
+        return self._setup_dataloader(cfg, "test")
 
     def setup(self, stage=None):
         manifests = self.manifests

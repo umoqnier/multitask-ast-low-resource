@@ -21,6 +21,7 @@ dependencies = [
     # CUDA (GPU-accelerated) build. Flags to override:
     #   uv sync --extra cu130  -> explicit +cu130 build (download.pytorch.org)
     #   uv sync --extra cpu    -> CPU-only build
+    "tensorboard>=2.21.0",
     "torch>=2.10.0",
     "wget>=3.2",
 ]

@@ -23,6 +23,11 @@ NAHUATL_TRANSCRIPTIONS_PATH = (
 )
 SPLITS_RATIOS = {"train": 0.8, "test": 0.1, "validation": 0.1}
 
+# Manifest directory names (--language-mode) mapped to the language IDs used in
+# Canary prompts and sub-tokenizer names, plus the shared AST target language.
+LANG_CODES = {"azz": "azz", "map": "map", "que": "que", "an4": "en"}
+AST_TARGET_LANG = "es"
+
 # Registry mapping language codes to their download resources
 DATASET_DOWNLOAD_REGISTRY = {
     "azz": {

@@ -6,6 +6,7 @@ import re
 import string
 import subprocess
 import tarfile
+import unicodedata
 import xml.etree.ElementTree as ET
 from abc import ABC, abstractmethod
 from collections import defaultdict
@@ -21,6 +22,7 @@ from transformers import T5ForConditionalGeneration, T5Tokenizer
 
 from datasets import load_dataset, load_dataset_builder
 from utils.configs import (
+    AST_TARGET_LANG,
     MAPUCHE_DATASET_PATH,
     NAHUATL_AUDIOS_PATH,
     NAHUATL_TRANSCRIPTIONS_PATH,
@@ -31,15 +33,59 @@ from utils.logging_utils import get_logger
 
 logger = get_logger(__name__)
 
+# NeMo standardizes ASR/AST training audio at 16 kHz mono: the ASR tutorials all
+# set sample_rate=16000, the telephony tutorial recommends resampling offline
+# ("online upsampling during training is very time consuming"), and
+# docs/source/asr/inference.rst requires 16 kHz mono. Our training configs
+# (configs/nemo/*.yaml) already declare model.sample_rate=16000, so processors
+# must write audio at this rate instead of the dataset-native rates (48 kHz
+# Nahuatl, 22 kHz AN4, ...).
+TARGET_SAMPLE_RATE = 16000
+
+
+def resample_to_target(audio, sr: int):
+    """Resample (mono) audio to TARGET_SAMPLE_RATE; no-op if it already matches."""
+    if sr == TARGET_SAMPLE_RATE:
+        return audio, sr
+    resampled = librosa.resample(audio, orig_sr=sr, target_sr=TARGET_SAMPLE_RATE)
+    return resampled, TARGET_SAMPLE_RATE
+
+
+def at_target_rate(path: Path) -> bool:
+    """True if an audio file already exists at TARGET_SAMPLE_RATE in mono."""
+    try:
+        info = sf.info(path)
+    except RuntimeError:  # LibsndfileError: missing or unreadable file
+        return False
+    return info.samplerate == TARGET_SAMPLE_RATE and info.channels == 1
+
 
 def normalize_text(text: str) -> str:
     """Normalize text
 
-    Make it lowercase, remove punctuation, replace whitespace with a single whitespace
+    Unicode NFC, then lowercase, remove punctuation, replace whitespace with a single whitespace
     """
+    text = unicodedata.normalize("NFC", text or "")
     text = text.lower()
     text = text.translate(str.maketrans("", "", string.punctuation + "¿¡"))
     return re.sub(r"\s+", " ", text).strip()
+
+
+def normalize_entry(entry: dict, lang: str, task: str) -> dict:
+    """Fill the task/language fields every manifest entry must carry.
+
+    The prompt formatter and the multitask metrics read source_lang/target_lang, so
+    an ASR row must say source==target==<lang> and an AST row source=<lang>,
+    target=es; the processors only know their own language.
+    shortcut: --task is the authority for entries that carry no per-entry "task"
+    field (map/que); upgrade when every processor emits it.
+    """
+    t = entry.get("task", task)
+    entry["task"] = t
+    entry["source_lang"] = lang
+    entry["target_lang"] = lang if t == "asr" else AST_TARGET_LANG
+    entry.setdefault("pnc", "no")
+    return entry
 
 
 class LanguageProcessor(ABC):
@@ -182,10 +228,14 @@ class MapugungunProcessor(LanguageProcessor):
                 wav_chunks_dir = MAPUCHE_DATASET_PATH / out_split
                 wav_chunks_dir.mkdir(parents=True, exist_ok=True)
                 filepath = wav_chunks_dir / f"map_{out_split}_{src_split}_{idx}.wav"
-                if not filepath.exists():
-                    sf.write(filepath, audio_info["array"], audio_info["sampling_rate"])
+                if not at_target_rate(filepath):
+                    array = audio_info["array"]
+                    if array.ndim > 1:
+                        array = array.mean(axis=1)
+                    array, sr = resample_to_target(array, audio_info["sampling_rate"])
+                    sf.write(filepath, array, sr)
 
-                duration = len(audio_info["array"]) / audio_info["sampling_rate"]
+                duration = sf.info(filepath).duration
                 spanish_text = item.get("spa", "")
                 arn_text = item.get("arn", "")
                 arn_clean_text = item.get("arn_clean", "")
@@ -285,7 +335,7 @@ class NahuatlProcessor(LanguageProcessor):
 
         if task in ["ast", "multitask"]:
             # Load from translations folder (299 files with Spanish)
-            eaf_files = list(self.translations_path.rglob("*.eaf"))
+            eaf_files = sorted(self.translations_path.rglob("*.eaf"))
             logger.info(f"Found {len(eaf_files)} EAF files with translations")
 
             for eaf_path in tqdm.tqdm(
@@ -301,7 +351,7 @@ class NahuatlProcessor(LanguageProcessor):
 
         if task in ["asr", "multitask"]:
             # Load from transcriptions folder (439 files, no translation)
-            eaf_files = list(self.transcription_path.rglob("*.eaf"))
+            eaf_files = sorted(self.transcription_path.rglob("*.eaf"))
             logger.info(f"Found {len(eaf_files)} EAF files with transcriptions only")
 
             for eaf_path in tqdm.tqdm(
@@ -328,9 +378,16 @@ class NahuatlProcessor(LanguageProcessor):
         segment_id = segment["start_ts"] + "_" + segment["end_ts"]
         chunk_filename = f"{Path(audio_path).stem}_{segment_id}.wav"
         chunk_path = self.chunks_dir / chunk_filename
-        if chunk_path.exists():
+        if at_target_rate(chunk_path):
             logger.debug(f"chunk path {chunk_path} already exists. Skipping")
             return chunk_path
+        if chunk_path.exists():
+            # Stale chunk from a build that kept the source rate (e.g. 48 kHz);
+            # re-cut it at the target rate.
+            logger.debug(
+                f"Recutting stale chunk {chunk_path} to {TARGET_SAMPLE_RATE} Hz"
+            )
+            chunk_path.unlink()
 
         start_chunk = segment["start"]
         end_chunk = segment["end"]
@@ -351,9 +408,22 @@ class NahuatlProcessor(LanguageProcessor):
         # Read only the specific chunk from the file
         chunk_data = sf.read(audio_path, start=start_sample, frames=num_frames)[0]
 
+        # sf.read returns fewer frames when the annotation runs past the end of the
+        # audio; a large gap also means wrong time units or the wrong source file.
+        actual = len(chunk_data) / samplerate
+        if abs(actual - (end_chunk - start_chunk)) > 0.1:
+            raise Exception(
+                f"Chunk {segment_id} measured {actual:.2f}s but annotation says "
+                f"{end_chunk - start_chunk:.2f}s (truncated, wrong units, or wrong audio)"
+            )
+
         # Convert to mono if stereo/multi-channel by averaging channels
         if len(chunk_data.shape) > 1:
             chunk_data = chunk_data.mean(axis=1)
+
+        # NeMo expects 16 kHz mono; resample offline so the dataloader doesn't
+        # have to do it on every epoch.
+        chunk_data, samplerate = resample_to_target(chunk_data, samplerate)
 
         logger.debug(f"Saving chunk {segment_id} for {audio_path.stem}")
         sf.write(chunk_path, chunk_data, samplerate)
@@ -367,15 +437,15 @@ class NahuatlProcessor(LanguageProcessor):
         """
         if not filename:
             return None
-        found = list(self.nahuatl_audios.rglob(filename))
+        found = sorted(self.nahuatl_audios.rglob(filename))
         if len(found) == 1:
             return found[0]
         if len(found) > 1:
-            logger.warning(
-                f"Duplicate audio file '{filename}' found at:\n"
+            # Picking one would attach the transcript to the wrong recording.
+            raise ValueError(
+                f"Ambiguous audio file '{filename}' found at:\n"
                 + "\n".join(str(p) for p in found)
             )
-            return found[0]  # pick first match
         return None
 
     def make_splits(self, segments):
@@ -439,14 +509,34 @@ class NahuatlProcessor(LanguageProcessor):
         entries = {name: [] for name in splits}
 
         for split, seg_list in splits.items():
+            # Match build_datasets.py's proportional budget so we can stop before
+            # chunking every audio file just to be trimmed afterwards.
+            cap = (
+                int(self.max_examples * SPLITS_RATIOS[split])
+                if self.max_examples
+                else None
+            )
             missing = set()
             for seg in seg_list:
-                # Apply max_examples limit per split
-                if self.max_examples and len(entries[split]) >= self.max_examples:
+                if cap and len(entries[split]) >= cap:
                     logger.warning(
-                        f"Max examples set to {self.max_examples}. {split} reach that value."
+                        f"max_examples budget for {split} reached ({cap}); stopping early."
                     )
                     break
+                # Which task this segment belongs to, decided by the translation tier
+                segment_task = "ast" if seg.get("has_translation") else "asr"
+                text = normalize_text(
+                    seg["translation"]
+                    if segment_task == "ast"
+                    else seg["transcription"]
+                )
+                if not text:
+                    logger.warning(
+                        f"Empty text after normalization: {seg.get('eaf_path')} "
+                        f"annotation {seg.get('annotation_id')} ({seg['audio_file']})"
+                    )
+                    continue
+
                 audio_path = self._find_audio_file(seg["audio_file"])
                 if audio_path is None:
                     if seg["audio_file"] not in missing:
@@ -455,44 +545,29 @@ class NahuatlProcessor(LanguageProcessor):
                     continue
 
                 try:
-                    # Determine which task this segment belongs to based on has_translation flag
-                    segment_task = "ast" if seg.get("has_translation") else "asr"
                     chunk_path = self.cut_audio_chunk(audio_path, seg, segment_task)
                 except Exception as e:
                     logger.error(f"Error chunking {seg['audio_file']}: {e}")
                     continue
 
-                # Build entry differently based on task
-                if seg.get("has_translation"):
-                    # For AST: use translation as target text
-                    entries[split].append(
-                        {
-                            "audio_filepath": str(chunk_path.absolute()),
-                            "duration": seg["duration"],
-                            "text": normalize_text(seg["translation"]),
-                            "transcription": seg["transcription"],
-                            "has_translation": True,
-                            "source_lang": "en",
-                            "target_lang": "es",
-                            "task": segment_task,
-                            "pnc": "no",
-                        }
-                    )
-                else:
-                    # For ASR-only: use transcription as target text
-                    entries[split].append(
-                        {
-                            "audio_filepath": str(chunk_path.absolute()),
-                            "duration": seg["duration"],
-                            "text": normalize_text(seg["transcription"]),
-                            "transcription": seg["transcription"],
-                            "has_translation": False,
-                            "source_lang": "es",
-                            "target_lang": "es",
-                            "task": segment_task,
-                            "pnc": "no",
-                        }
-                    )
+                entries[split].append(
+                    {
+                        "audio_filepath": str(chunk_path.absolute()),
+                        "duration": seg["duration"],
+                        "text": text,
+                        # Raw originals kept alongside the normalized target, so the
+                        # normalization policy can change without cutting audio again.
+                        "transcription": seg["transcription"],
+                        "translation": seg["translation"],
+                        "has_translation": seg.get("has_translation", False),
+                        "source_lang": "azz",
+                        "target_lang": "azz" if segment_task == "asr" else "es",
+                        "task": segment_task,
+                        "pnc": "no",
+                        "eaf_path": seg.get("eaf_path"),
+                        "annotation_id": seg.get("annotation_id"),
+                    }
+                )
 
         return entries
 
@@ -546,6 +621,12 @@ class EAFParser:
 
                     start_time = self.time_slots.get(start_ts, 0) / 1000.0
                     end_time = self.time_slots.get(end_ts, 0) / 1000.0
+                    if start_time < 0 or end_time <= start_time:
+                        logger.warning(
+                            f"{self.eaf_path.name}: annotation {ann_id} has bad "
+                            f"time slots ({start_time}s..{end_time}s); skipping"
+                        )
+                        continue
 
                     text_val = (
                         ann.find("ANNOTATION_VALUE").text
@@ -560,6 +641,8 @@ class EAFParser:
                         "end_ts": end_ts,
                         "text": text_val,
                         "translation": None,
+                        "annotation_id": ann_id,
+                        "eaf_path": str(self.eaf_path),
                     }
 
         # Second pass: extract translation tiers if they exist
@@ -589,6 +672,8 @@ class EAFParser:
                 "has_translation": bool(
                     seg.get("translation") and seg["translation"].strip()
                 ),
+                "annotation_id": seg["annotation_id"],
+                "eaf_path": seg["eaf_path"],
             }
             for seg in transcriptions.values()
         ]
@@ -597,8 +682,10 @@ class EAFParser:
             # Return only segments that actually have translations
             return [s for s in results if s["has_translation"]]
         else:
-            # Return only segments without translations
-            return [s for s in results if not s["has_translation"]] or results
+            # Return only segments without translations. The "or results" fallback
+            # this used to have silently re-added translated segments (Spanish
+            # targets) to the ASR manifests when a file had none.
+            return [s for s in results if not s["has_translation"]]
 
 
 class AN4Processor(LanguageProcessor):
@@ -800,7 +887,10 @@ class AN4Processor(LanguageProcessor):
             sph_list = glob.glob(str(data_dir / "an4/**/*.sph"), recursive=True)
             for sph_path in tqdm.tqdm(sph_list, desc="Converting SPH to WAV"):
                 wav_path = sph_path[:-4] + ".wav"
-                subprocess.run(["sox", sph_path, wav_path])
+                # AN4 .sph files are 22.05 kHz; sox resamples to 16 kHz
+                subprocess.run(
+                    ["sox", sph_path, "-r", str(TARGET_SAMPLE_RATE), wav_path]
+                )
             logger.info("Finished conversion.")
 
     def make_splits(self, segments) -> dict:

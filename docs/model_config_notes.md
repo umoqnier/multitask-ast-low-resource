@@ -50,7 +50,7 @@ Verdicts:
 | Param | Value | Verdict | Justification |
 |---|---|---|---|
 | `head` TokenClassifier (1 layer, relu, `use_transformer_init: true`) | — | ref (= code defaults) | Matches `TokenClassifierConfig` defaults (`token_classifier.py:33-38`); embedding weight-tying wired automatically (`aed_multitask_models.py:201`). |
-| `decoding: beam, beam_size 1, len_pen 0.0, max_generation_delta 50` | — | ref | These are `MultiTaskDecodingConfig` defaults (`multitask_decoding.py:643, 660`) — in-training validation decodes greedily for speed; raise beam only in standalone eval. |
+| `decoding: beam, beam_size 1, len_pen 0.0, max_generation_delta 50` | — | ref | These are `MultiTaskDecodingConfig` defaults (`multitask_decoding.py:643, 660`) — in-training validation decodes greedily for speed; raise beam only in standalone eval. Generation cap is `min(max_sequence_length, encoder_frames + max_generation_delta)` (`transformer_generators.py:188`), so 10 (as in `asr_nah.yaml`) vs 50 is inert for ≤40 s cuts. |
 | `loss: SmoothedCrossEntropy`, `label_smoothing: 0.0`, `pad_id: null` | — | ref | `pad_id: null` is intentional — overridden at runtime with `tokenizer.pad_id` (`aed_multitask_models.py:226`); padding excluded from loss (`smoothed_cross_entropy.py:26-41`). |
 | `optim: adamw, lr 3e-4, betas [0.9,0.98], weight_decay 1e-3` | — | ref | Canary values, but ref header warns they assume an effective batch of ~2K (`fast-conformer_aed.yaml:4`); our effective batch is far smaller → LR is a starting point to retune. |
 | `sched: InverseSquareRootAnnealing, min_lr: 1e-6` | — | ref | Same as ref; also why epoch-based training is safe (no total-steps dependency). |
@@ -66,26 +66,64 @@ Verdicts:
 
 ## Open deviations worth acting on after the smoke run
 
-1. **Tokenizer vocab 2000** (`--vocab-size` default) vs ref hint "recommend
-   small vocab size of 128 or 256 when using 4x sub-sampling"
-   (`fast-conformer_aed.yaml:111`) — with 8x subsampling the Canary family uses
-   small vocabularies. On our tiny corpus SentencePiece
-   (`hard_vocab_limit=false`) likely shrinks on its own; test 500–1000 and
-   measure per-language token fertility (PLAN step F).
-2. **12L/256 dims are unvalidated guesses.** If the smoke run converges,
-   compare against the `canary-180m-flash` shape before scaling.
+1. **Tokenizer vocab** — resolved: `--vocab-size` default is now 256, matching the
+   ref hint "recommend small vocab size of 128 or 256 when using 4x sub-sampling"
+   (`fast-conformer_aed.yaml:111`), and tokenizer dirs are keyed
+   `tokenizers/<lang>/<task>/bpe_<vocab>` so a stale 2000-unit model can't be
+   reused by accident. Still worth measuring per-language token fertility on the
+   real corpus (PLAN step F).
+2. **12L/256 dims are unvalidated guesses.** Param counts are now measured (see
+   [Scaling model size](#scaling-model-size--not-for-the-5-h-corpus)); the shape is
+   still a guess, but the cheap gate before touching it is the 8-utt overfit test
+   (`val_wer` → 0), not a bigger model.
 3. Ref (`fast-conformer_aed.yaml:8`) recommends **initializing FastConformer
    from an ASR/SSL checkpoint** for real runs; we start random-initialized on
    purpose (PLAN section D). The config is ready for `init_from_nemo_model`.
 
+## Scaling model size — not for the 5 h corpus
+
+Measured by instantiating this config with only the size keys changed (hydra
+`instantiate` on the encoder/decoder/head; matches the model summary's 24.4 M):
+
+| Shape (enc L×d, dec L×d) | encoder | decoder | total |
+|---|---|---|---|
+| **12×256, 4×256 (ours)** | 20.2 M | 4.2 M | **24.4 M** |
+| 12×512, 6×512 | 78.0 M | 25.3 M | 103 M |
+| 16×512, 8×512 | 103.2 M | 33.7 M | 137 M |
+| 24×1024, 24×1024 (ref shape = Canary-1B class) | 609 M | 403 M | 1,013 M |
+
+Verdict: 5 h ≈ 4k utterances ≈ ~60k supervised target tokens, so 24.4 M is already
+~400 params/token. Going to 100 M+ buys overfitting and slower iteration, not WER.
+Scale only after (a) the 8-utt overfit test drives `val_wer` → 0 at this size, and
+(b) the full rebuilt corpus (81,914 segs / 109.5 h) is in play. ~1 B is only
+worthwhile as a fine-tune of the matching NeMo checkpoint, never from scratch.
+
+Keys to change, in order: `model_defaults.asr_enc_hidden` / `lm_enc_hidden` /
+`lm_dec_hidden` (all three required, `aed_multitask_models.py:92-97`), then
+`encoder.n_layers` and `encoder.n_heads` (`d_model % n_heads == 0` for rel_pos),
+then `transf_decoder.config_dict.num_layers` / `num_attention_heads`.
+`transf_encoder.num_layers > 0` adds an optional bridge stack (`:170-176`). Never
+set `head.hidden_size` — it refs the decoder width and its layer0 weights are tied
+to the decoder embedding (`:201`); unequal enc/dec widths auto-insert a projection
+(`:163-166`).
+
+Gotchas when you do scale: `exp_name`/`run_dir` are keyed by
+`lang_task_bpe{vocab}` only, so a bigger config silently tries to resume the old
+`last.ckpt` (weight-shape crash) — use `--no-resume` or add a size tag. And
+`EarlyStopping(monitor="val_wer", patience=3)` counts **validation passes, not
+epochs**: with `val_check_interval=100` that is ~2 epochs, and it cut a 150-epoch
+8-utt overfit probe to 8 epochs (`--no-early-stopping` exists for such tests).
+
 ## Applies also to `configs/nemo/asr_nah.yaml`
 
-The ASR-only prototype config (5 h Nahuatl corpus) is a full copy of this one;
-verified diff is exactly `multitask_metrics_cfg`: WER with **no** `constraint`
-(applies to all cuts, `metrics/multitask.py` `_no_constraint`) and no BLEU.
-Do not replace it with `null` — the model default is unconstrained WER **+ BLEU**
-(`aed_multitask_models.py:237-247`). Architecture stays identical on purpose so
-the same shape can be promoted to multitask later; keep the two files in sync.
+The ASR-only prototype config (5 h Nahuatl corpus) is a copy of this one. It now
+differs in four places: the header comment, `use_loss_mask_for_prompt: true` (this
+file: false), `multitask_metrics_cfg` = WER with **no** `constraint` and no BLEU
+(`metrics/multitask.py` `_no_constraint`), and `max_generation_delta: 10`. Do not
+replace the metrics block with `null` — the model default is unconstrained WER
+**+ BLEU** (`aed_multitask_models.py:237-247`). Architecture and preprocessor stay
+identical on purpose so the same shape can be promoted to multitask later; keep the
+two files in sync otherwise.
 
 ---
 
