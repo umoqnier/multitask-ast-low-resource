@@ -25,12 +25,8 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import click
 
-# Manifest directory names (build_datasets.py --language-mode) mapped to the
-# language IDs used in Canary prompts and sub-tokenizer names.
-# shortcut: this is the prompting registry inline; it lives in models/prompting.py
-# in the full plan layout.
-LANG_CODES = {"azz": "azz", "map": "map", "que": "que", "an4": "en"}
-AST_TARGET_LANG = "es"
+from utils.configs import AST_TARGET_LANG, LANG_CODES
+
 SPECIAL_TASK_TOKENS = ["transcribe", "translate"]
 
 
@@ -43,32 +39,16 @@ def langs_for_task(task: str, lang: str) -> list[str]:
     return [lang, AST_TARGET_LANG]
 
 
-def normalize_entry(entry: dict, lang: str, task: str) -> dict:
-    """Rewrite the placeholder language fields build_datasets.py writes.
+def check_manifests(manifests_dir: str, language_mode: str, task: str):
+    """Validate build_datasets.py manifests in place; returns (dir, counts, durations).
 
-    The prompt/metrics machinery (CanaryPromptFormatter, multitask metric
-    constraints) reads source_lang/target_lang, so a Nahuatl ASR row must say
-    source==target==<lang>, and an AST row source=<lang>, target=es.
-    shortcut: task is trusted from the manifest dir / "task" field as built by
-    build_datasets.py; upgrade when manifests carry reliable per-entry langs.
+    Manifests are the single source of truth: build_datasets.py writes text,
+    transcription, task and the language IDs, so training only reads them. A
+    manifest that disagrees with the requested task or with the language IDs is a
+    stale build, and training on it silently optimises the wrong target.
     """
-    t = entry.get("task", task)
-    entry["task"] = t
-    entry["source_lang"] = lang
-    entry["target_lang"] = lang if t == "asr" else AST_TARGET_LANG
-    entry.setdefault("pnc", "no")
-    return entry
-
-
-def normalize_manifests(
-    manifests_dir: str, language_mode: str, task: str, out_root: str
-):
-    """Copy manifests/<lang>/<task>/ to a normalized JSONL tree (never touch the originals)."""
     lang = LANG_CODES[language_mode]
     base = os.path.join(manifests_dir, language_mode, task)
-    out_base = os.path.join(out_root, language_mode, task)
-    os.makedirs(out_base, exist_ok=True)
-
     counts = {}
     durations = {}
     for split, fname in [
@@ -79,36 +59,50 @@ def normalize_manifests(
         src = os.path.join(base, fname)
         if not os.path.exists(src):
             sys.exit(f"Manifest not found: {src}. Run build_datasets.py first.")
+        # A manifest under <lang>/<task>/ must actually contain entries for that task:
+        # manifests/azz/asr was once built with --task ast, which trained Nahuatl audio
+        # against Spanish targets while every prompt said "transcribe into azz".
+        allowed_tasks = {"asr", "ast"} if task == "multitask" else {task}
         n = 0
         dur = 0.0
-        with (
-            open(src, encoding="utf-8") as fin,
-            open(os.path.join(out_base, fname), "w", encoding="utf-8") as fout,
-        ):
+        with open(src, encoding="utf-8") as fin:
             for line in fin:
                 if not line.strip():
                     continue
-                entry = normalize_entry(json.loads(line), lang, task)
+                entry = json.loads(line)
+                t = entry.get("task")
+                if t not in allowed_tasks:
+                    sys.exit(
+                        f"Manifest {src}: entry task={t!r} is not usable for "
+                        f"--task {task!r}. Rebuild with build_datasets.py --task {task}."
+                    )
                 # Preflight: manifests hold absolute paths from the machine that
                 # built them; lhotse drops unloadable cuts silently (fault-tolerant
                 # loading), which starves training. Fail loudly instead.
-                if n < 2:
-                    audio = entry.get("audio_filepath")
-                    if not audio or not os.path.exists(audio):
-                        sys.exit(
-                            f"Manifest {src} references missing audio: {audio!r}. "
-                            "Copy the audio tree to this host or rebuild manifests here."
-                        )
-                fout.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                want = (lang, lang if t == "asr" else AST_TARGET_LANG)
+                got = (entry.get("source_lang"), entry.get("target_lang"))
+                if got != want:
+                    sys.exit(
+                        f"Manifest {src}: entry langs {got[0]!r}->{got[1]!r} contradict "
+                        f"task {t!r} (expected {want[0]!r}->{want[1]!r}). Rebuild with "
+                        "build_datasets.py; manifests from older versions carry "
+                        "placeholder language fields."
+                    )
+                audio = entry.get("audio_filepath")
+                if not audio or not os.path.exists(audio):
+                    sys.exit(
+                        f"Manifest {src} references missing audio: {audio!r}. "
+                        "Copy the audio tree to this host or rebuild manifests here."
+                    )
                 n += 1
                 dur += float(entry.get("duration", 0.0))
-        counts[split] = n
-        durations[split] = dur
         if dur == 0:
             sys.exit(
                 f"Manifest {src} has zero total duration — lhotse needs 'duration' per entry."
             )
-    return out_base, counts, durations
+        counts[split] = n
+        durations[split] = dur
+    return base, counts, durations
 
 
 def ensure_tokenizers(
@@ -133,6 +127,7 @@ def ensure_tokenizers(
             continue
         texts = [
             json.loads(line)["text"]
+            # TODO: Use context manager here
             for line in open(train_manifest, encoding="utf-8")
             if line.strip()
             and json.loads(line).get("target_lang") == lang
@@ -164,7 +159,7 @@ def ensure_tokenizers(
 @click.option("--config", default="configs/nemo/multitask_nah_es.yaml")
 @click.option("--max-epochs", type=int, default=50)
 @click.option("--lr", type=float, default=3e-4)
-@click.option("--vocab-size", type=int, default=2000)
+@click.option("--vocab-size", type=int, default=256)
 @click.option(
     "--batch-size", type=int, default=8, help="Static batch size for val/test."
 )
@@ -183,6 +178,22 @@ def ensure_tokenizers(
     "--tokenizer-root", default=None, help="Defaults to tokenizers/<language-mode>."
 )
 @click.option("--no-resume", is_flag=True, help="Ignore an existing last.ckpt.")
+@click.option(
+    "--strict-audio",
+    is_flag=True,
+    help="Raise instead of silently dropping cuts whose audio cannot be decoded.",
+)
+@click.option(
+    "--print-batches",
+    type=int,
+    default=0,
+    help="Print prompt/answer ids and text for the first N train minibatches.",
+)
+@click.option(
+    "--no-early-stopping",
+    is_flag=True,
+    help="Run all --max-epochs: val_wer plateaus while an overfit test is still learning.",
+)
 def main(
     task,
     language_mode,
@@ -199,6 +210,9 @@ def main(
     manifests_dir,
     tokenizer_root,
     no_resume,
+    strict_audio,
+    print_batches,
+    no_early_stopping,
 ):
     os.makedirs("logs", exist_ok=True)
     from utils.logging_utils import get_logger, setup_logging
@@ -210,6 +224,7 @@ def main(
     logger = get_logger(__name__)
 
     import lightning.pytorch as L
+    import nemo
     import torch
     from lightning.pytorch.callbacks import (
         EarlyStopping,
@@ -222,30 +237,32 @@ def main(
 
     from data.datamodule import CanaryMultilingualDataModule
 
-    logger.info(f"Setting up torch float32 matmul precision to medium")
-    torch.set_float32_matmul_precision("medium")
+    logger.info("Setting up torch float32 matmul precision to medium")
     logger.info(
-        f"CUDA available={torch.cuda.is_available()}, visible_devices={torch.cuda.device_count()}, "
-        f"torch={torch.__version__}+{torch.version.cuda}"
+        f"Versions: nemo={nemo.__version__}, torch={torch.__version__}, "
+        f"lightning={L.__version__}"
     )
+    torch.set_float32_matmul_precision("medium")
 
     lang = LANG_CODES[language_mode]
     langs = langs_for_task(task, lang)
 
-    norm_root = os.path.join("outputs", "manifests_norm")
-    norm_base, counts, durations = normalize_manifests(
-        manifests_dir, language_mode, task, norm_root
-    )
+    man_base, counts, durations = check_manifests(manifests_dir, language_mode, task)
     logger.info(
-        f"Normalized manifests -> {norm_base} "
+        f"Manifests {man_base} "
         f"(train: {counts['train']} utts, {durations['train']:.0f}s)"
     )
 
-    tokenizer_root = tokenizer_root or os.path.join("tokenizers", language_mode)
+    # Keyed by task+vocab: reusing tokenizers/<lang>/ would silently keep a stale
+    # tokenizer (e.g. a 2000-unit one) after --vocab-size changed.
+    tokenizer_root = tokenizer_root or os.path.join(
+        "tokenizers", language_mode, task, f"bpe_{vocab_size}"
+    )
+
     ensure_tokenizers(
         tokenizer_root,
         langs,
-        os.path.join(norm_base, "train_manifest.json"),
+        os.path.join(man_base, "train_manifest.json"),
         vocab_size,
     )
     logger.info(
@@ -275,50 +292,78 @@ def main(
     # (lr_scheduler.py:906) instead. Scheduler steps are OPTIMIZER steps: divide by
     # ranks and grad accumulation.
     # shortcut: estimate from the duration budget; verify vs real step count in TB.
+    est_microbatches_per_epoch = max(
+        1, math.ceil(durations["train"] / (batch_duration * max(1, devices)))
+    )
     est_steps_per_epoch = max(
-        1,
-        math.ceil(
-            durations["train"] / (batch_duration * max(1, devices) * accum_grad_batches)
-        ),
+        1, math.ceil(est_microbatches_per_epoch / accum_grad_batches)
     )
     mdl.optim.sched.warmup_steps = int(0.05 * max_epochs * est_steps_per_epoch)
     mdl.optim.sched.max_steps = max_epochs * est_steps_per_epoch
     logger.info(
-        f"Est. {est_steps_per_epoch} opt-steps/epoch -> {mdl.optim.sched.max_steps} "
-        f"total, warmup={mdl.optim.sched.warmup_steps}"
+        f"Est. {est_microbatches_per_epoch} microbatches/epoch -> {est_steps_per_epoch} "
+        f"opt-steps/epoch -> {mdl.optim.sched.max_steps} total, "
+        f"warmup={mdl.optim.sched.warmup_steps}"
     )
 
-    os.makedirs(models_dir, exist_ok=True)
-    exp_name = f"fastconformer_aed_{language_mode}_{task}"
+    # Lhotse loaders are unsized, so Lightning only validates when
+    # (batch_idx + 1) % val_check_interval == 0: an interval longer than the epoch means
+    # validation never runs, leaving no val_wer to checkpoint, early-stop or plot on.
+    if est_microbatches_per_epoch <= val_check_interval:
+        logger.info(
+            f"val_check_interval {val_check_interval} >= {est_microbatches_per_epoch} "
+            "microbatches/epoch -> validating every batch"
+        )
+        val_check_interval = 1
+
+    # Experiment-specific output dir: a shared models/last.ckpt was being resumed by
+    # unrelated runs (different language, task, vocab, architecture).
+    exp_name = f"fastconformer_aed_{language_mode}_{task}_bpe{vocab_size}"
+    run_dir = os.path.join(models_dir, exp_name)
+    os.makedirs(run_dir, exist_ok=True)
+    OmegaConf.save(cfg, os.path.join(run_dir, "resolved_config.yaml"), resolve=True)
+
     use_gpu = torch.cuda.is_available()
+    precision = "bf16-mixed" if use_gpu else "32-true"
     strategy = "ddp" if devices > 1 else "auto"
     logger.info(
         f"Trainer: devices={devices}, strategy={strategy}, "
-        f"precision={'bf16-mixed' if use_gpu else '32-true'}, accumulate_grad_batches={accum_grad_batches}"
+        f"precision={precision}, "
+        f"accumulate_grad_batches={accum_grad_batches}"
     )
+    callbacks = [
+        ModelCheckpoint(
+            dirpath=run_dir,
+            filename=f"{exp_name}_{{step:06d}}",
+            every_n_train_steps=val_check_interval,
+            save_top_k=3,
+            monitor="val_wer",
+            mode="min",
+            save_last=True,
+        ),
+        LearningRateMonitor(logging_interval="step"),
+    ]
+    if not no_early_stopping:
+        # patience counts validation passes, not epochs, and lhotse's cadence is ~1-2
+        # per epoch: patience=3 aborted a 6.5h run at step 114 while val_wer was still
+        # flat at 1.0 in the decoder's degenerate phase.
+        es_patience = max(10, max_epochs // 5)
+        logger.info(f"EarlyStopping patience={es_patience} validation passes")
+        callbacks.insert(
+            1, EarlyStopping(monitor="val_wer", patience=es_patience, mode="min")
+        )
+
     trainer = L.Trainer(
         devices=devices,
         accelerator="gpu" if use_gpu else "cpu",
         strategy=strategy,
         max_epochs=max_epochs,
         val_check_interval=val_check_interval,
-        precision="bf16-mixed" if use_gpu else "32-true",
+        precision=precision,
         accumulate_grad_batches=accum_grad_batches,
         gradient_clip_val=1.0,
         logger=TensorBoardLogger(save_dir="logs", name=exp_name),
-        callbacks=[
-            ModelCheckpoint(
-                dirpath=models_dir,
-                filename=f"{exp_name}_{{step:06d}}",
-                every_n_train_steps=val_check_interval,
-                save_top_k=3,
-                monitor="val_wer",
-                mode="min",
-                save_last=True,
-            ),
-            EarlyStopping(monitor="val_wer", patience=3, mode="min"),
-            LearningRateMonitor(logging_interval="step"),
-        ],
+        callbacks=callbacks,
         use_distributed_sampler=False,
     )
 
@@ -331,13 +376,15 @@ def main(
         prompt_formatter=model.prompt,
         language_mode=language_mode,
         task=task,
-        manifests_dir=norm_root,
+        manifests_dir=manifests_dir,
         num_workers=num_data_workers,
         batch_size=batch_size,
         batch_duration=batch_duration,
+        fault_tolerant=not strict_audio,
+        print_batches=print_batches,
     )
 
-    last_ckpt = os.path.join(models_dir, "last.ckpt")
+    last_ckpt = os.path.join(run_dir, "last.ckpt")
     ckpt_path = (
         None if no_resume else (last_ckpt if os.path.exists(last_ckpt) else None)
     )
@@ -345,7 +392,7 @@ def main(
         logger.info(f"Resuming from {ckpt_path}")
     trainer.fit(model, data_module, ckpt_path=ckpt_path)
 
-    final_model_path = os.path.join(models_dir, f"{language_mode}_{task}_final.nemo")
+    final_model_path = os.path.join(run_dir, f"{language_mode}_{task}_final.nemo")
     logger.info(f"FINISHED TRAINING. Saving final model at {final_model_path}")
     model.save_to(final_model_path)
 

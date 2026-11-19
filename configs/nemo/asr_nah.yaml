@@ -10,7 +10,7 @@
 model:
   sample_rate: 16000
   log_prediction: true
-  use_loss_mask_for_prompt: false
+  use_loss_mask_for_prompt: true
 
   prompt_format: canary
   prompt_defaults: null
@@ -62,8 +62,8 @@ model:
   spec_augment:
     _target_: nemo.collections.asr.modules.SpectrogramAugmentation
     freq_masks: 2
-    time_masks: 5
-    freq_width: 27
+    freq_width: 15
+    time_masks: 2
     time_width: 0.05
 
   encoder:
@@ -151,7 +151,7 @@ model:
     beam:
       beam_size: 1
       len_pen: 0.0
-      max_generation_delta: 50
+      max_generation_delta: 10
 
   loss:
     _target_: nemo.collections.common.losses.smoothed_cross_entropy.SmoothedCrossEntropyLoss
