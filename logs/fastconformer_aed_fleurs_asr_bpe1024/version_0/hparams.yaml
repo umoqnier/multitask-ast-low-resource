@@ -1,0 +1,146 @@
+cfg:
+  sample_rate: 16000
+  log_prediction: true
+  use_loss_mask_for_prompt: true
+  prompt_format: canary
+  prompt_defaults: null
+  multitask_metrics_cfg:
+    log_predictions: true
+    metrics:
+      wer:
+        _target_: nemo.collections.asr.metrics.WER
+  model_defaults:
+    asr_enc_hidden: 512
+    lm_enc_hidden: 256
+    lm_dec_hidden: 512
+  train_ds: null
+  validation_ds: null
+  test_ds: null
+  tokenizer:
+    dir: null
+    type: agg
+    langs:
+      spl_tokens:
+        dir: tokenizers/debug_fleurs_asr_bpe1024/spl_tokens
+        type: bpe
+      es:
+        dir: tokenizers/debug_fleurs_asr_bpe1024/es
+        type: bpe
+    custom_tokenizer:
+      _target_: nemo.collections.common.tokenizers.canary_tokenizer.CanaryTokenizer
+      tokenizers: null
+  preprocessor:
+    _target_: nemo.collections.asr.modules.AudioToMelSpectrogramPreprocessor
+    sample_rate: 16000
+    normalize: per_feature
+    window_size: 0.025
+    window_stride: 0.01
+    window: hann
+    features: 128
+    n_fft: 512
+    log: true
+    frame_splicing: 1
+    dither: 1.0e-05
+    pad_to: 0
+    pad_value: 0.0
+  spec_augment:
+    _target_: nemo.collections.asr.modules.SpectrogramAugmentation
+    freq_masks: 2
+    freq_width: 15
+    time_masks: 2
+    time_width: 0.05
+  encoder:
+    _target_: nemo.collections.asr.modules.ConformerEncoder
+    feat_in: 128
+    feat_out: -1
+    n_layers: 24
+    d_model: 512
+    subsampling: dw_striding
+    subsampling_factor: 8
+    subsampling_conv_channels: 256
+    causal_downsampling: false
+    reduction: null
+    reduction_position: null
+    reduction_factor: 1
+    ff_expansion_factor: 4
+    self_attention_model: rel_pos
+    n_heads: 8
+    att_context_size:
+    - -1
+    - -1
+    xscaling: false
+    untie_biases: true
+    pos_emb_max_len: 5000
+    conv_kernel_size: 9
+    conv_norm_type: batch_norm
+    conv_context_size: null
+    dropout: 0.1
+    dropout_pre_encoder: 0.1
+    dropout_emb: 0.0
+    dropout_att: 0.1
+  transf_encoder:
+    _target_: nemo.collections.asr.modules.transformer.transformer_encoders.TransformerEncoder
+    num_layers: 12
+    hidden_size: 256
+    inner_size: 1024
+    num_attention_heads: 8
+    ffn_dropout: 0.1
+    attn_score_dropout: 0.1
+    attn_layer_dropout: 0.1
+    mask_future: false
+    pre_ln: true
+    pre_ln_final_layer_norm: true
+  transf_decoder:
+    _target_: nemo.collections.asr.modules.transformer.get_nemo_transformer
+    model_name: null
+    pretrained: false
+    encoder: null
+    pre_ln_final_layer_norm: true
+    config_dict:
+      max_sequence_length: 512
+      num_token_types: 0
+      embedding_dropout: 0.1
+      learn_positional_encodings: false
+      hidden_size: 512
+      inner_size: 2048
+      num_layers: 12
+      num_attention_heads: 8
+      ffn_dropout: 0.1
+      attn_score_dropout: 0.1
+      attn_layer_dropout: 0.1
+      hidden_act: relu
+      pre_ln: true
+      vocab_size: None
+  head:
+    _target_: nemo.collections.asr.parts.submodules.token_classifier.TokenClassifier
+    num_layers: 1
+    activation: relu
+    log_softmax: true
+    hidden_size: 512
+    num_classes: None
+    dropout: 0.0
+    use_transformer_init: true
+  decoding:
+    strategy: beam
+    return_best_hypothesis: true
+    beam:
+      beam_size: 1
+      len_pen: 0.0
+      max_generation_delta: 10
+  loss:
+    _target_: nemo.collections.common.losses.smoothed_cross_entropy.SmoothedCrossEntropyLoss
+    label_smoothing: 0.0
+    pad_id: null
+  optim:
+    name: adamw
+    lr: 0.0003
+    betas:
+    - 0.9
+    - 0.98
+    weight_decay: 0.001
+    sched:
+      name: InverseSquareRootAnnealing
+      warmup_steps: 33
+      warmup_ratio: null
+      min_lr: 1.0e-06
+      max_steps: 670

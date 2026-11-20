@@ -26,9 +26,9 @@ model:
         _target_: nemo.collections.asr.metrics.WER
 
   model_defaults:
-    asr_enc_hidden: 256
-    lm_enc_hidden: 256
-    lm_dec_hidden: 256
+    asr_enc_hidden: 1024
+    lm_enc_hidden: 512
+    lm_dec_hidden: 1024
 
   train_ds: null
   validation_ds: null
@@ -62,15 +62,15 @@ model:
   spec_augment:
     _target_: nemo.collections.asr.modules.SpectrogramAugmentation
     freq_masks: 2
-    freq_width: 15
-    time_masks: 2
+    freq_width: 27
+    time_masks: 10
     time_width: 0.05
 
   encoder:
     _target_: nemo.collections.asr.modules.ConformerEncoder
     feat_in: ${model.preprocessor.features}
     feat_out: -1
-    n_layers: 12
+    n_layers: 24
     d_model: ${model.model_defaults.asr_enc_hidden}
 
     subsampling: dw_striding
@@ -84,7 +84,7 @@ model:
     ff_expansion_factor: 4
 
     self_attention_model: rel_pos
-    n_heads: 4
+    n_heads: 8
     att_context_size: [-1, -1]
     xscaling: false
     untie_biases: true
@@ -99,12 +99,13 @@ model:
     dropout_emb: 0.0
     dropout_att: 0.1
 
+  # TODO: Read about this piece
   transf_encoder:
     _target_: nemo.collections.asr.modules.transformer.transformer_encoders.TransformerEncoder
     num_layers: 0
     hidden_size: ${model.model_defaults.lm_enc_hidden}
     inner_size: ${multiply:${model.model_defaults.lm_enc_hidden}, 4}
-    num_attention_heads: 4
+    num_attention_heads: 8
     ffn_dropout: 0.1
     attn_score_dropout: 0.1
     attn_layer_dropout: 0.1
@@ -126,8 +127,8 @@ model:
       learn_positional_encodings: false
       hidden_size: ${model.model_defaults.lm_dec_hidden}
       inner_size: ${multiply:${model.model_defaults.lm_dec_hidden}, 4}
-      num_layers: 4
-      num_attention_heads: 4
+      num_layers: 12
+      num_attention_heads: 8
       ffn_dropout: 0.1
       attn_score_dropout: 0.1
       attn_layer_dropout: 0.1
@@ -165,6 +166,6 @@ model:
     weight_decay: 1e-3
     sched:
       name: InverseSquareRootAnnealing
-      warmup_steps: 100  # Overridden from --max-epochs in the training script
+      warmup_steps: 2500  # Overridden from --max-epochs in the training script
       warmup_ratio: null
       min_lr: 1e-6
