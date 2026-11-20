@@ -512,43 +512,43 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", version = "13.1.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cuda-nvrtc", version = "13.0.88", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cublas", version = "13.1.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cuda-nvrtc", version = "13.0.88", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", version = "13.0.96", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-runtime", version = "13.0.96", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", version = "12.0.0.61", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cufft", version = "12.0.0.61", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", version = "1.15.1.6", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cufile", version = "1.15.1.6", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", version = "13.0.85", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-cupti", version = "13.0.85", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 curand = [
-    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-curand", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", version = "13.1.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cusolver", version = "12.0.4.66", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cusparse", version = "12.6.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cublas", version = "13.1.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cusolver", version = "12.0.4.66", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cusparse", version = "12.6.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", version = "12.6.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cusparse", version = "12.6.3.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", version = "13.0.88", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-nvrtc", version = "13.0.88", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", version = "13.0.85", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-nvtx", version = "13.0.85", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 
 [[package]]
@@ -567,40 +567,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", version = "13.4.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cublas", version = "13.4.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-runtime", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cufft = [
-    { name = "nvidia-cufft", version = "12.2.0.57", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cufft", version = "12.2.0.57", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cufile = [
-    { name = "nvidia-cufile", version = "1.17.1.22", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cufile", version = "1.17.1.22", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-cupti", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", version = "13.4.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cusolver", version = "12.2.0.11", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cublas", version = "13.4.1.3", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cusolver", version = "12.2.0.11", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cusparse", version = "12.7.10.12", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-cuda-nvrtc", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (platform_machine == 'x86_64' and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "nvidia-nvtx", version = "13.2.86", source = { registry = "https://pypi.org/simple" }, marker = "(platform_machine == 'aarch64' or platform_machine == 'x86_64') and extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130' or extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 
 [[package]]
@@ -1682,6 +1682,8 @@ dependencies = [
     { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'extra-26-multitask-ast-low-resource-cpu' and extra != 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "extra == 'extra-26-multitask-ast-low-resource-cpu'" },
+    { name = "torchcodec", version = "0.0.0.dev0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+    { name = "torchcodec", version = "0.17.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
     { name = "wget" },
 ]
 
@@ -1708,6 +1710,7 @@ requires-dist = [
     { name = "torch", specifier = ">=2.10.0" },
     { name = "torch", marker = "extra == 'cpu'", specifier = ">=2.10.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "multitask-ast-low-resource", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cu130'", specifier = ">=2.10.0", index = "https://download.pytorch.org/whl/cu130", conflict = { package = "multitask-ast-low-resource", extra = "cu130" } },
+    { name = "torchcodec", specifier = ">=0.0.0.dev0" },
     { name = "wget", specifier = ">=3.2" },
 ]
 provides-extras = ["cpu", "cu130"]
@@ -3385,7 +3388,7 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform == 'linux'",
 ]
 dependencies = [
-    { name = "cuda-bindings", marker = "(python_full_version < '3.15' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "cuda-bindings", marker = "(python_full_version < '3.15' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "cuda-toolkit", version = "13.0.3.0", source = { registry = "https://pypi.org/simple" }, extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "curand", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "filelock", marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "fsspec", marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
@@ -3397,7 +3400,7 @@ dependencies = [
     { name = "nvidia-nvshmem-cu13", version = "3.4.5", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "setuptools", marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "sympy", marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
-    { name = "triton", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.15' and extra == 'extra-26-multitask-ast-low-resource-cu130') or (extra == 'extra-26-multitask-ast-low-resource-cpu' and extra == 'extra-26-multitask-ast-low-resource-cu130')" },
+    { name = "triton", version = "3.8.0", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version < '3.15' or extra == 'extra-26-multitask-ast-low-resource-cpu') and extra == 'extra-26-multitask-ast-low-resource-cu130'" },
     { name = "typing-extensions", marker = "extra == 'extra-26-multitask-ast-low-resource-cu130'" },
 ]
 wheels = [
@@ -3492,6 +3495,35 @@ wheels = [
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp315-cp315-manylinux_2_28_x86_64.whl", hash = "sha256:3552930ba3d358d3ff0b6fee19cb296e199767443c0c86be2a715471036d9233", upload-time = "2026-10-28T13:20:15Z" },
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp315-cp315t-manylinux_2_28_aarch64.whl", hash = "sha256:3fb23f534fdffdd3a178f8ef3327ab5fff833f291e5955be7edcaa7547a3f1fa", upload-time = "2026-10-28T13:20:26Z" },
     { url = "https://download-r2.pytorch.org/whl/cpu/torch-2.15.0%2Bcpu-cp315-cp315t-manylinux_2_28_x86_64.whl", hash = "sha256:92551daf5873fc6db15be48fe9644398f13143291c151ab6769f19e7c5ebd10c", upload-time = "2026-10-28T13:20:33Z" },
+]
+
+[[package]]
+name = "torchcodec"
+version = "0.0.0.dev0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.15' and sys_platform == 'linux'",
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d6/f2/bc9e22ab123948b0c9a4a9e01f46458bd4b6c5f7989ff116c972d4841c0c/torchcodec-0.0.0.dev0.tar.gz", hash = "sha256:86deb0adc1b9ebeb4279eaef99933dbb8baf5c8e5dda5cdf09107f296944dcf6", size = 844, upload-time = "2024-05-17T15:05:19.194Z" }
+
+[[package]]
+name = "torchcodec"
+version = "0.17.0"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.14.*' and sys_platform == 'linux'",
+    "python_full_version == '3.13.*' and sys_platform == 'linux'",
+    "python_full_version < '3.13' and sys_platform == 'linux'",
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/75/20/5692a1177b4be33086770970dcf83effa821376f447899cea3ba850ea2fa/torchcodec-0.17.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:81655cf25e168e74f27aee29db9fc16e37a9f5b2a188a0f7fe25cdfaab2ddd2e", size = 8854331, upload-time = "2026-09-30T12:52:56.445Z" },
+    { url = "https://files.pythonhosted.org/packages/05/44/d00a4df9c8985c6ce9e6d1e3f861496cdcde8b5b4b7543358d49e03f7337/torchcodec-0.17.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:defd5f0901999c9e981f6465a0f4aac8b5a5147e38e539b77c0711c015cf5349", size = 9972897, upload-time = "2026-09-30T12:52:59.059Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/12/860dce5e7ef82879665ceeffd6f94e27fe51e390e66538205d8533311792/torchcodec-0.17.0-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:b7a2a30f0372f4b0caae71a598c20e6d5ef7bf55dae2576003d6a6ffeccb9153", size = 8852117, upload-time = "2026-09-30T12:53:04.258Z" },
+    { url = "https://files.pythonhosted.org/packages/68/2f/11ed8af589bcac10e6de4801728d21e44a71492578b6bb3d423841de2141/torchcodec-0.17.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9eb27bc90ad1d60fbded1415e8106961d5f9e4bc80b3010217cfe6a08ad967ce", size = 9973287, upload-time = "2026-09-30T12:53:06.288Z" },
+    { url = "https://files.pythonhosted.org/packages/01/36/75ba1e9bb6b226dce3e1cc2f6a1f589885e71aa4b831e96d1b00b9a000fd/torchcodec-0.17.0-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d9e682f91bc70a34a8c7ea3d302b3d6f52970b97c5b81aa098478197abf17fc6", size = 8853671, upload-time = "2026-09-30T12:53:11.75Z" },
+    { url = "https://files.pythonhosted.org/packages/f7/98/986613945043b8beefd482c32c68fe20d7b9c79f28a5bd4da78a4144184e/torchcodec-0.17.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:aa5cf864c6a3ee42fa45961ec469ae359fbca448fb3440b86c84c9f77dd130aa", size = 9973805, upload-time = "2026-09-30T12:53:13.748Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/6e/838b73f42dcc8d892bba0b6f278f3ea7db577bce28b30b7306ae02224043/torchcodec-0.17.0-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:8806e967d598d0d8ff0214837d9fb7565f06c7676f56ec172d5c57574e59d5b8", size = 8858951, upload-time = "2026-09-30T12:53:19.286Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/6a/3e1cad0310001fb50a222406f16c983c7bf1dbdbae73ae26c63288ddc308/torchcodec-0.17.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7d58e5211ed6f04aca2bd57e6a6104f9993ceb36a290db31de3f4e6096148f0b", size = 9975758, upload-time = "2026-09-30T12:53:21.471Z" },
 ]
 
 [[package]]
