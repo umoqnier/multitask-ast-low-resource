@@ -79,7 +79,7 @@ model:
     ff_expansion_factor: 4
 
     self_attention_model: rel_pos
-    n_heads: 4
+    n_heads: 8
     att_context_size: [-1, -1]
     xscaling: false
     untie_biases: true
@@ -121,7 +121,7 @@ model:
       learn_positional_encodings: false
       hidden_size: ${model.model_defaults.lm_dec_hidden}
       inner_size: ${multiply:${model.model_defaults.lm_dec_hidden}, 4}
-      num_layers: 12
+      num_layers: 24
       num_attention_heads: 8
       ffn_dropout: 0.1
       attn_score_dropout: 0.1
