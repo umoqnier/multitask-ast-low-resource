@@ -9,7 +9,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from data.processors import EAFParser, NahuatlProcessor, normalize_entry
+from data.processors import (
+    EAFParser,
+    NahuatlProcessor,
+    budget_take,
+    normalize_entry,
+)
 from utils.configs import SPLITS_RATIOS
 
 EAF = """<?xml version="1.0" encoding="UTF-8"?>
@@ -144,5 +149,16 @@ with tempfile.TemporaryDirectory() as tmp:
     chunk = proc.cut_audio_chunk(src, seg, "asr")
     info = sf.info(chunk)
     assert (info.samplerate, info.channels) == (16000, 1), info
+
+# FLEURS budget fill: seeded shuffle, stops at the first index that crosses
+# the budget, and yields everything (shuffled) when the budget is None or
+# larger than the dataset.
+durs = [10.0] * 100
+assert len(budget_take(durs, 500.0)) == 50
+assert budget_take(durs, 10_000.0) == budget_take(durs, 10_000.0)
+assert sorted(budget_take(durs, 1_000_000.0)) == list(range(100))
+assert sorted(budget_take(durs, None)) == list(range(100))
+short = budget_take(durs, 35.0)
+assert sum(durs[i] for i in short[:-1]) < 35.0 <= sum(durs[i] for i in short)
 
 print("OK")

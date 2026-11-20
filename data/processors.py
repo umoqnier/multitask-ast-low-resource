@@ -23,6 +23,7 @@ from transformers import T5ForConditionalGeneration, T5Tokenizer
 from datasets import load_dataset, load_dataset_builder
 from utils.configs import (
     AST_TARGET_LANG,
+    FLEURS_PATH,
     MAPUCHE_DATASET_PATH,
     NAHUATL_AUDIOS_PATH,
     NAHUATL_TRANSCRIPTIONS_PATH,
@@ -261,6 +262,25 @@ class MapugungunProcessor(LanguageProcessor):
         return entries
 
 
+def budget_take(durations, budget: float | None = None, seed: int = 42) -> list[int]:
+    """Shuffled indices that fill a duration budget (seconds).
+
+    Walks a seeded shuffle and takes until the cumulative duration reaches the
+    budget; with no budget (or a dataset smaller than it) returns all indices.
+    """
+    order = list(range(len(durations)))
+    random.Random(seed).shuffle(order)
+    if budget is None:
+        return order
+    taken, acc = [], 0.0
+    for i in order:
+        taken.append(i)
+        acc += durations[i]
+        if acc >= budget:
+            break
+    return taken
+
+
 class QuechuaProcessor(LanguageProcessor):
     def __init__(
         self,
@@ -307,6 +327,99 @@ class QuechuaProcessor(LanguageProcessor):
                             "target_lang": self.name,
                         }
                     )
+        return entries
+
+
+class FleursProcessor(LanguageProcessor):
+    """FLEURS Spanish (es_419), read speech, to smoke-test the training code.
+
+    FLEURS is served at 16 kHz and stores `num_samples`, so an optional hours
+    cap is checked against the `train` split (~10 h per language) without
+    decoding audio; without a cap the whole split is used. Validation and test
+    are HF's own splits (speaker-disjoint from train) and are used as-is.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        out_dir: str,
+        dataset_id: str,
+        config_name: str,
+        target_hours: float | None = None,
+        max_examples: int | None = None,
+    ):
+        super().__init__(name, out_dir, max_examples)
+        self.dataset_id = dataset_id
+        self.config_name = config_name
+        self.target_hours = target_hours
+        self.seed = 42
+
+    def make_splits(self, segments):
+        return segments
+
+    def process(self, task="asr"):
+        logger.info(
+            f"Processing {self.name} ({self.dataset_id}/{self.config_name}) from HF"
+        )
+        ds = load_dataset(self.dataset_id, self.config_name, split="train")
+
+        # `num_samples` is at 16 kHz, so durations need no audio decoding.
+        durations = [n / 16000.0 for n in ds["num_samples"]]
+        budget = self.target_hours * 3600.0 if self.target_hours else None
+        taken = budget_take(durations, budget, self.seed)
+        if budget is not None and sum(durations[i] for i in taken) < budget:
+            logger.warning(
+                f"{self.dataset_id}/{self.config_name} train split has less than "
+                f"{self.target_hours} h; using all of it"
+            )
+
+        # train is budget-capped and shuffled (fixed seed); validation/test are
+        # HF's own splits (speaker-disjoint from train), used as-is.
+        splits = {
+            "train": (ds, taken),
+            "validation": (
+                load_dataset(self.dataset_id, self.config_name, split="validation"),
+                None,
+            ),
+            "test": (
+                load_dataset(self.dataset_id, self.config_name, split="test"),
+                None,
+            ),
+        }
+
+        entries = {"train": [], "validation": [], "test": []}
+        for out_split, (split_ds, idxs) in splits.items():
+            if idxs is None:
+                idxs = range(len(split_ds))
+            wav_dir = FLEURS_PATH / out_split
+            wav_dir.mkdir(parents=True, exist_ok=True)
+            for i, idx in enumerate(tqdm.tqdm(idxs, desc=f"{self.name} {out_split}")):
+                item = split_ds[idx]
+                filepath = wav_dir / f"fleurs_{out_split}_{i}.wav"
+                # Rewrite stale files from a run with a different row mapping:
+                # an existing 16 kHz mono file is only reusable when its length
+                # matches this row (num_samples is at 16 kHz).
+                if (
+                    not at_target_rate(filepath)
+                    or sf.info(filepath).frames != item["num_samples"]
+                ):
+                    array = item["audio"]["array"]
+                    if array.ndim > 1:
+                        array = array.mean(axis=1)
+                    array, sr = resample_to_target(
+                        array, item["audio"]["sampling_rate"]
+                    )
+                    sf.write(filepath, array, sr)
+                entries[out_split].append(
+                    {
+                        # es_419 has no parallel target column, so AST reuses
+                        # the Spanish transcription.
+                        "text": item["transcription"],
+                        "duration": durations[idx],
+                        "pnc": "no",
+                        "audio_filepath": os.path.abspath(filepath),
+                    }
+                )
         return entries
 
 

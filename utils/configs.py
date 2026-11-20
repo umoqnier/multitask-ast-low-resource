@@ -11,6 +11,10 @@ MAPUCHE_ID = "mengct00/Mapudungun_iwslt26"
 MAPUCHE_DATASET_PATH = DATASETS_PATH / Path("mapuche")
 NAHUATL_PATH = DATASETS_PATH / Path("nahuatl")
 AN4_PATH = DATASETS_PATH / Path("an4")
+# FLEURS Spanish (read speech, HF): smoke-test set for the training pipeline
+FLEURS_DATASET_ID = "google/fleurs"
+FLEURS_ES_CODE = "es_419"
+FLEURS_PATH = DATASETS_PATH / Path("fleurs")
 # Audios with translation are Botanica only
 NAHUATL_AUDIOS_PATH = NAHUATL_PATH / Path("Sound-files-Puebla-Nahuatl")
 NAHUATL_TRANSLATIONS_PATH = (
@@ -25,7 +29,7 @@ SPLITS_RATIOS = {"train": 0.8, "test": 0.1, "validation": 0.1}
 
 # Manifest directory names (--language-mode) mapped to the language IDs used in
 # Canary prompts and sub-tokenizer names, plus the shared AST target language.
-LANG_CODES = {"azz": "azz", "map": "map", "que": "que", "an4": "en"}
+LANG_CODES = {"azz": "azz", "map": "map", "que": "que", "an4": "en", "fleurs": "es"}
 AST_TARGET_LANG = "es"
 
 # Registry mapping language codes to their download resources

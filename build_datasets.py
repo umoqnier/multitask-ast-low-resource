@@ -5,18 +5,11 @@ import click
 from nemo.collections.asr.parts.utils.manifest_utils import write_manifest
 from rich.console import Console
 from rich.panel import Panel
-from rich.progress import (
-    BarColumn,
-    DownloadColumn,
-    Progress,
-    SpinnerColumn,
-    TaskProgressColumn,
-    TextColumn,
-)
 from rich.table import Table
 
 from data.processors import (
     AN4Processor,
+    FleursProcessor,
     MapugungunProcessor,
     NahuatlProcessor,
     QuechuaProcessor,
@@ -25,6 +18,8 @@ from data.processors import (
 from utils.configs import (
     AN4_PATH,
     DATASET_DOWNLOAD_REGISTRY,
+    FLEURS_DATASET_ID,
+    FLEURS_ES_CODE,
     LANG_CODES,
     MAPUCHE_ID,
     NAHUATL_PATH,
@@ -63,6 +58,15 @@ PROCESSOR_MAP = {
         "out_manifests_subdir": "an4",
         "kwargs": {"data_dir": AN4_PATH},
     },
+    "fleurs": {
+        "class": FleursProcessor,
+        "name": "Fleurs Spanish",
+        "out_manifests_subdir": "fleurs",
+        "kwargs": {
+            "dataset_id": FLEURS_DATASET_ID,
+            "config_name": FLEURS_ES_CODE,
+        },
+    },
 }
 
 
@@ -90,12 +94,18 @@ PROCESSOR_MAP = {
 )
 @click.option(
     "--language-mode",
-    type=click.Choice(["map", "que", "azz", "an4", "multilang"]),
+    type=click.Choice(["map", "que", "azz", "an4", "fleurs", "multilang"]),
     default="azz",
-    help="Language mode: 'azz' (Nahuatl), 'map (Mapudungun)', 'que (Quechua)', 'en' (AN4), or 'multilang' (all).",
+    help="Language mode: 'azz' (Nahuatl), 'map (Mapudungun)', 'que (Quechua)', 'en' (AN4), 'fleurs' (FLEURS Spanish), or 'multilang' (all).",
 )
 @click.option(
     "--streaming", is_flag=True, help="Enable streaming for HF datasets (prototyping)."
+)
+@click.option(
+    "--target-hours",
+    type=float,
+    default=None,
+    help="Cap the FLEURS dataset size in hours. Without it, all available data is used.",
 )
 @click.option(
     "--download",
@@ -103,7 +113,7 @@ PROCESSOR_MAP = {
     is_flag=True,
     help="Download the dataset from the registry before building manifests.",
 )
-def build(out, task, max_examples, language_mode, streaming, download):
+def build(out, task, max_examples, language_mode, streaming, target_hours, download):
     """
     Build datasets for Canary experiments.
     """
@@ -132,114 +142,102 @@ def build(out, task, max_examples, language_mode, streaming, download):
             else [language_mode]
         )
 
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            DownloadColumn(),
-            TaskProgressColumn(),
-            console=console,
-        ) as progress:
-            # 0. Download and Extract datasets if flag is enabled
-            # (downloader/extraction skip codes absent from the registry, e.g. HF-only 'map')
-            if download:
-                console.print("[bold blue]🌐 Downloading datasets...[/bold blue]")
-                for lang_code in selected_langs:
-                    download_dataset(lang_code, DATASET_DOWNLOAD_REGISTRY, progress)
-
-                console.print("[bold blue]📦 Extracting datasets...[/bold blue]")
-                for lang_code in selected_langs:
-                    extract_dataset(lang_code, DATASET_DOWNLOAD_REGISTRY, progress)
-
-                console.print(
-                    "[bold green]✅ Dataset preparation complete![/bold green]\n"
-                )
-            else:
-                console.print(
-                    "[bold green]✅ Dataset doesn't need preparation[/bold green]\n"
-                )
-
+        # 0. Download and Extract datasets if flag is enabled
+        # (downloader/extraction skip codes absent from the registry, e.g. HF-only 'map')
+        if download:
+            console.print("[bold blue]🌐 Downloading datasets...[/bold blue]")
             for lang_code in selected_langs:
-                config = PROCESSOR_MAP[lang_code]
+                download_dataset(lang_code, DATASET_DOWNLOAD_REGISTRY)
 
-                os.makedirs(out / Path(language_mode) / Path(task), exist_ok=True)
-                manifest_paths = {
-                    "train": out
-                    / Path(language_mode)
-                    / Path(task)
-                    / Path("train_manifest.json"),
-                    "validation": out
-                    / Path(language_mode)
-                    / Path(task)
-                    / Path("val_manifest.json"),
-                    "test": out
-                    / Path(language_mode)
-                    / Path(task)
-                    / Path("test_manifest.json"),
-                }
+            console.print("[bold blue]📦 Extracting datasets...[/bold blue]")
+            for lang_code in selected_langs:
+                extract_dataset(lang_code, DATASET_DOWNLOAD_REGISTRY)
 
-                processor_args = {
-                    "name": config["name"],
-                    "out_dir": Path(out) / Path(config["out_manifests_subdir"]),
-                    # All processors accept it; passing it lets them stop early
-                    # instead of building entries we only keep via the trim below.
-                    "max_examples": max_examples,
-                    **config["kwargs"],
-                }
+            console.print("[bold green]✅ Dataset preparation complete![/bold green]\n")
+        else:
+            console.print(
+                "[bold green]✅ Dataset doesn't need preparation[/bold green]\n"
+            )
 
-                # 2. Inject streaming flag only if the processor is Mapugungun (or supports streaming)
-                if config["class"] == MapugungunProcessor:
-                    processor_args["streaming"] = streaming
+        for lang_code in selected_langs:
+            config = PROCESSOR_MAP[lang_code]
 
-                console.print(f"[yellow]⚙️ Processing {config['name']}...[/yellow]")
-                logger.info(f"Processor args = {processor_args}")
-                processor = config["class"](**processor_args)
+            os.makedirs(out / Path(language_mode) / Path(task), exist_ok=True)
+            manifest_paths = {
+                "train": out
+                / Path(language_mode)
+                / Path(task)
+                / Path("train_manifest.json"),
+                "validation": out
+                / Path(language_mode)
+                / Path(task)
+                / Path("val_manifest.json"),
+                "test": out
+                / Path(language_mode)
+                / Path(task)
+                / Path("test_manifest.json"),
+            }
 
-                progress_task = progress.add_task(
-                    description=f"Building {config['name']}...", total=None
+            processor_args = {
+                "name": config["name"],
+                "out_dir": Path(out) / Path(config["out_manifests_subdir"]),
+                # All processors accept it; passing it lets them stop early
+                # instead of building entries we only keep via the trim below.
+                "max_examples": max_examples,
+                **config["kwargs"],
+            }
+
+            # 2. Inject streaming flag only if the processor is Mapugungun (or supports streaming)
+            if config["class"] == MapugungunProcessor:
+                processor_args["streaming"] = streaming
+            # Same injection pattern for the optional hours cap (FLEURS only)
+            if config["class"] == FleursProcessor:
+                processor_args["target_hours"] = target_hours
+
+            console.print(f"[yellow]⚙️ Processing {config['name']}...[/yellow]")
+            logger.info(f"Processor args = {processor_args}")
+            processor = config["class"](**processor_args)
+            lang_entries = processor.process(task=task)
+
+            # Proportional safety-net trim if max_examples is set.
+            # (Mapudungun allocates its budget inside the processor using the
+            # real HF split sizes, so don't trim it a second time; Nahuatl
+            # already self-caps to these exact limits and stops cutting audio
+            # early, so the trim is a no-op there.)
+            if max_examples and config["class"] is not MapugungunProcessor:
+                logger.info(
+                    f"Applying proportional sampling (total budget: {max_examples})"
                 )
-                lang_entries = processor.process(task=task)
+                for split, ratio in SPLITS_RATIOS.items():
+                    # Map config split names to processor split names
+                    split_key = "validation" if split == "validation" else split
+                    if split_key in lang_entries:
+                        limit = int(max_examples * ratio)
+                        lang_entries[split_key] = lang_entries[split_key][:limit]
+                        logger.info(
+                            f"  {split}: {len(lang_entries[split_key])} samples"
+                        )
 
-                # Proportional safety-net trim if max_examples is set.
-                # (Mapudungun allocates its budget inside the processor using the
-                # real HF split sizes, so don't trim it a second time; Nahuatl
-                # already self-caps to these exact limits and stops cutting audio
-                # early, so the trim is a no-op there.)
-                if max_examples and config["class"] is not MapugungunProcessor:
-                    logger.info(
-                        f"Applying proportional sampling (total budget: {max_examples})"
-                    )
-                    for split, ratio in SPLITS_RATIOS.items():
-                        # Map config split names to processor split names
-                        split_key = "validation" if split == "validation" else split
-                        if split_key in lang_entries:
-                            limit = int(max_examples * ratio)
-                            lang_entries[split_key] = lang_entries[split_key][:limit]
-                            logger.info(
-                                f"  {split}: {len(lang_entries[split_key])} samples"
-                            )
+            logger.info(f"Writing manifest for {config['name']}")
 
-                logger.info(f"Writing manifest for {config['name']}")
+            # Manifests are the single source of truth: task + language IDs are
+            # written here so the training path only has to read them.
+            lang = LANG_CODES[lang_code]
+            for split, path in manifest_paths.items():
+                write_manifest(
+                    path,
+                    [normalize_entry(e, lang, task) for e in lang_entries[split]],
+                )
+                console.print(
+                    f"\n[bold green]✅ Success![/bold green] Manifests written to [bold]{path}[/bold]"
+                )
 
-                # Manifests are the single source of truth: task + language IDs are
-                # written here so the training path only has to read them.
-                lang = LANG_CODES[lang_code]
-                for split, path in manifest_paths.items():
-                    write_manifest(
-                        path,
-                        [normalize_entry(e, lang, task) for e in lang_entries[split]],
-                    )
-                    console.print(
-                        f"\n[bold green]✅ Success![/bold green] Manifests written to [bold]{path}[/bold]"
-                    )
-
-                summary = build_summary(lang_entries)
-                console.print(summary)
-                for split in ["train", "validation", "test"]:
-                    samples = lang_entries[split]
-                    total_hours = sum(s["duration"] for s in samples) / 3600.0
-                    logger.info(f"{split}, {len(samples)}, {total_hours:.2f}")
-                progress.remove_task(progress_task)
+            summary = build_summary(lang_entries)
+            console.print(summary)
+            for split in ["train", "validation", "test"]:
+                samples = lang_entries[split]
+                total_hours = sum(s["duration"] for s in samples) / 3600.0
+                logger.info(f"{split}, {len(samples)}, {total_hours:.2f}")
 
     except Exception as e:
         console.print(f"\n[bold red]❌ Error occurred during build:[/bold red] {e}")

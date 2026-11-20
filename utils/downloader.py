@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 import requests
-from rich.progress import Progress
+import tqdm
 from tenacity import (
     retry,
     retry_if_exception_type,
@@ -25,7 +25,7 @@ class DownloadError(Exception):
     ),
     reraise=True,
 )
-def download_file(url: str, dest_path: Path, progress: Progress, task_id: int):
+def download_file(url: str, dest_path: Path):
     """
     Downloads a file from a URL to a destination path with streaming, retries, and RESUME support.
     """
@@ -45,11 +45,7 @@ def download_file(url: str, dest_path: Path, progress: Progress, task_id: int):
         # 2. Determine if we can/should resume
         # If file exists and is exactly the total size, skip it
         if existing_size == total_size and total_size > 0:
-            progress.update(
-                task_id,
-                advance=0,
-                description=f"[green]Skipping {dest_path.name} (complete)[/green]",
-            )
+            tqdm.write(f"Skipping {dest_path.name} (complete)")
             return
 
         # 3. Perform the download (with potential range)
@@ -72,21 +68,27 @@ def download_file(url: str, dest_path: Path, progress: Progress, task_id: int):
                 mode = "wb"
                 current_pos = 0
 
-            if total_size > 0:
-                progress.update(task_id, total=total_size, completed=current_pos)
-
-            with open(dest_path, mode) as f:
+            with (
+                open(dest_path, mode) as f,
+                tqdm.tqdm(
+                    total=total_size or None,
+                    initial=current_pos,
+                    unit="B",
+                    unit_scale=True,
+                    desc=f"Downloading {dest_path.name}",
+                ) as bar,
+            ):
                 for chunk in r.iter_content(chunk_size=1024 * 1024):  # 1MB chunks
                     if chunk:
                         f.write(chunk)
-                        progress.update(task_id, advance=len(chunk))
+                        bar.update(len(chunk))
 
     except requests.exceptions.RequestException as e:
         # We NO LONGER unlink on failure because we WANT to resume from where we stopped
         raise e
 
 
-def download_dataset(lang_code: str, registry: dict, progress: Progress):
+def download_dataset(lang_code: str, registry: dict):
     """
     Orchestrates the download of all files for a given language based on the registry.
     """
@@ -124,11 +126,4 @@ def download_dataset(lang_code: str, registry: dict, progress: Progress):
 
     for url, filename in urls_to_download:
         dest_path = dest_dir / filename
-
-        task_id = progress.add_task(
-            description=f"Downloading {filename}...", total=None
-        )
-        try:
-            download_file(url, dest_path, progress, task_id)
-        finally:
-            progress.remove_task(task_id)
+        download_file(url, dest_path)

@@ -1,25 +1,21 @@
 import tarfile
 from pathlib import Path
 
-from rich.progress import Progress
+import tqdm
 
 
-def extract_tgz(file_path: Path, dest_dir: Path, progress: Progress, task_id: int):
+def extract_tgz(file_path: Path, dest_dir: Path):
     """
     Extracts a .tgz file to the destination directory.
     """
     try:
-        progress.update(task_id, description=f"Extracting {file_path.name}...")
         with tarfile.open(file_path, "r:gz") as tar:
             tar.extractall(path=dest_dir, filter="data")
-        progress.update(
-            task_id, description=f"[green]Extracted {file_path.name}[/green]"
-        )
     except Exception as e:
         raise RuntimeError(f"Failed to extract {file_path}: {e}")
 
 
-def extract_dataset(lang_code: str, registry: dict, progress: Progress):
+def extract_dataset(lang_code: str, registry: dict):
     """
     Handles extraction of all datasets for a given language, including multipart archives.
     """
@@ -46,13 +42,7 @@ def extract_dataset(lang_code: str, registry: dict, progress: Progress):
     # exist on disk as a leftover from a previously failed run).
     for base_filename, parts in multipart_groups.items():
         combined_tgz = dest_dir / (base_filename + ".combining.tmp")
-        task_id = progress.add_task(
-            description=f"Processing multipart {base_filename}...", total=None
-        )
         try:
-            progress.update(
-                task_id, description=f"Concatenating parts for {base_filename}..."
-            )
             # Sort parts to ensure they are joined in the correct order (.part00, .part01...)
             parts.sort()
 
@@ -65,12 +55,12 @@ def extract_dataset(lang_code: str, registry: dict, progress: Progress):
                                 break
                             outfile.write(chunk)
 
-            extract_tgz(combined_tgz, dest_dir, progress, task_id)
+            with tqdm.tqdm(total=None, desc=f"Extracting {base_filename}..."):
+                extract_tgz(combined_tgz, dest_dir)
         finally:
             # Always remove the large temp archive, even on failure, to free space
             if combined_tgz.exists():
                 combined_tgz.unlink()
-            progress.remove_task(task_id)
 
     # 4. Extract standalone archives (not parts, and not the base of a
     # multipart group - a combined archive with that name would be redundant
@@ -82,10 +72,5 @@ def extract_dataset(lang_code: str, registry: dict, progress: Progress):
             and ".part" not in file.name
             and file.name not in multipart_groups
         ):
-            task_id = progress.add_task(
-                description=f"Extracting {file.name}...", total=None
-            )
-            try:
-                extract_tgz(file, dest_dir, progress, task_id)
-            finally:
-                progress.remove_task(task_id)
+            with tqdm.tqdm(total=None, desc=f"Extracting {file.name}..."):
+                extract_tgz(file, dest_dir)
