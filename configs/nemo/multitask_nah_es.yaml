@@ -12,7 +12,7 @@
 model:
   sample_rate: 16000
   log_prediction: true
-  use_loss_mask_for_prompt: false
+  use_loss_mask_for_prompt: true
 
   prompt_format: canary
   prompt_defaults: null
@@ -168,7 +168,7 @@ model:
     betas: [0.9, 0.98]
     weight_decay: 1e-3
     sched:
-      name: InverseSquareRootAnnealing
-      warmup_steps: 100  # Overridden from --max-epochs in the training script
+      name: CosineAnnealing
+      warmup_steps: 100  # Overridden from --max-steps / --max-epochs in the training script
       warmup_ratio: null
       min_lr: 1e-6

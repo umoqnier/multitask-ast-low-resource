@@ -40,6 +40,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
         batch_duration: float = 60.0,
         fault_tolerant: bool = True,
         print_batches: int = 0,
+        prompt_lang: str | None = None,
     ):
         super().__init__()
         self.tokenizer = tokenizer
@@ -54,6 +55,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
         self.batch_duration = batch_duration
         self.fault_tolerant = fault_tolerant
         self.print_batches = print_batches
+        self.prompt_lang = prompt_lang
 
     @property
     def manifests(self):
@@ -76,6 +78,7 @@ class CanaryMultilingualDataModule(L.LightningDataModule):
                 self.prompt_formatter,
                 fault_tolerant=self.fault_tolerant,
                 print_batches=self.print_batches if split == "train" else 0,
+                prompt_lang=self.prompt_lang,
             ),
         )
 

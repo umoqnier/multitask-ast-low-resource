@@ -221,3 +221,6 @@ __marimo__/
 
 # Nemo repository
 nemo_speech/
+
+# Audio packages (reproducible per-lang/task tarballs)
+packages/

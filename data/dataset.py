@@ -30,6 +30,7 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         prompt: PromptFormatter,
         fault_tolerant: bool = True,
         print_batches: int = 0,
+        prompt_lang: str | None = None,
     ):
         super().__init__()
         self.tokenizer = tokenizer
@@ -40,13 +41,63 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         self.prompt = prompt
         self.prompt_format_fn = get_prompt_format_fn(Cut, self.prompt)
         self.print_batches = print_batches
+        self.prompt_lang = prompt_lang
+        tok_dict = getattr(self.tokenizer, "tokenizers_dict", None)
+        self.supported_langs = (
+            {k for k in tok_dict.keys() if k != "spl_tokens"}
+            if isinstance(tok_dict, dict)
+            else None
+        )
+
+    def _map_lang(self, lang: str | None) -> str | None:
+        if not lang or self.supported_langs is None or lang in self.supported_langs:
+            return lang
+        if self.prompt_lang is not None:
+            return self.prompt_lang
+        raise ValueError(
+            f"Language {lang!r} is not in tokenizer languages {sorted(self.supported_langs)}. "
+            "Pass --prompt-lang (e.g. --prompt-lang es) when fine-tuning a pretrained Canary model."
+        )
+
+    def _format_cut(self, cut: Cut):
+        if not self.prompt_lang and self.supported_langs is None:
+            return self.prompt_format_fn(cut, self.prompt)
+
+        custom = cut.custom or {}
+        orig_src = custom.get("source_lang")
+        orig_tgt = custom.get("target_lang")
+        orig_sup_langs = [s.language for s in cut.supervisions]
+
+        mapped_src = self._map_lang(orig_src)
+        mapped_tgt = self._map_lang(orig_tgt)
+        changed = (mapped_src != orig_src) or (mapped_tgt != orig_tgt)
+        if not changed and all(self._map_lang(l) == l for l in orig_sup_langs):
+            return self.prompt_format_fn(cut, self.prompt)
+
+        try:
+            if "source_lang" in custom:
+                custom["source_lang"] = mapped_src
+            if "target_lang" in custom:
+                custom["target_lang"] = mapped_tgt
+            for sup, orig_l in zip(cut.supervisions, orig_sup_langs):
+                sup.language = self._map_lang(orig_l)
+            return self.prompt_format_fn(cut, self.prompt)
+        finally:
+            # Preserve manifest source_lang/target_lang on the returned CutSet so
+            # MultiTaskMetric constraints (.source_lang==.target_lang vs !=) stay accurate.
+            if "source_lang" in custom:
+                custom["source_lang"] = orig_src
+            if "target_lang" in custom:
+                custom["target_lang"] = orig_tgt
+            for sup, orig_l in zip(cut.supervisions, orig_sup_langs):
+                sup.language = orig_l
 
     def __getitem__(self, cuts: CutSet) -> PromptedAudioToTextMiniBatch:
         # TODO: Implement augmentations
         audio, audio_lens, cuts = self.load_audio(cuts)
         answers, prompts, prompts_with_answers = [], [], []
         for cut in cuts:
-            fmt = self.prompt_format_fn(cut, self.prompt)
+            fmt = self._format_cut(cut)
             # Empty answers/prompt-only sequences teach the decoder to emit control
             # tokens; catching it here points at the manifest instead of the model.
             if not len(fmt["context_ids"]) or not len(fmt["answer_ids"]):
