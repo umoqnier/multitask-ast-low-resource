@@ -51,6 +51,11 @@ RUN ?= uv run --no-sync
 
 # 1 = train inside $(IMAGE) (NeMo 2.4.1, comparable to the researcher); 0 = .venv.
 USE_IMAGE ?= 1
+# Extra env for container runs, e.g. make.conf: ENV = OMP_NUM_THREADS=2
+# (torch defaults to one intra-op thread per core per process; with DDP x
+# DataLoader workers on a 24-core box that oversubscribes badly).
+ENV       ?=
+ENV_FLAGS  = $(foreach v,$(ENV),-e $(v))
 # Absolute host dirs the audio resolves through (datasets/nahuatl -> here).
 DATA_ROOTS ?= /mnt/7ea6676a-0ff8-4bd5-9d9a-b8bbb20671cf
 MOUNTS = -v $(PWD):/src:Z -v $(PWD):$(PWD):Z \
@@ -59,7 +64,7 @@ MOUNTS = -v $(PWD):/src:Z -v $(PWD):$(PWD):Z \
 # The command that launches a training script: in-image or in-venv.
 ifeq ($(USE_IMAGE),1)
 RUN_TRAIN = $(CONTAINER) run --rm $(GPU_FLAGS) --shm-size $(SHM) $(MOUNTS) \
-            -w /src $(IMAGE) python
+            $(ENV_FLAGS) -w /src $(IMAGE) python
 else
 RUN_TRAIN = $(RUN) python
 endif
