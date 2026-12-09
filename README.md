@@ -83,6 +83,9 @@ One-time setup on the server:
 ```bash
 git clone <this repo> && cd multitask-ast-low-resource && uv sync
 podman pull docker.io/ivanvladimir/canary-asr:0.1.1
+# one-time GPU setup for rootless podman (CDI device list; regenerate after
+# driver updates). Verify: podman run --rm --device nvidia.com/gpu=all <image> nvidia-smi
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 export HF_TOKEN=...                 # in ~/.zshrc
 cat > make.conf <<'EOF'
 DEVICES = 2
