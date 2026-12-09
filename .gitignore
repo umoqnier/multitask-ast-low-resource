@@ -219,6 +219,9 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
+# Per-host harness overrides (DEVICES/DATA_ROOTS/NUM_WORKERS/ENV); see README
+make.conf
+
 # Nemo repository
 nemo_speech/
 
