@@ -1,2 +1,92 @@
 # multitask-ast-low-resource
+
 Repositorio with scripts that build multitask (ASR + AST) models focusing in low-resource languages.
+
+## Quick start (Makefile)
+
+Run `make help` for the full target list. The Makefile assumes the repo's `.venv`
+for the lightweight targets (`uv sync` once; `make sync` re-syncs it).
+
+**Training runs inside the researcher's container image**
+(`docker.io/ivanvladimir/canary-asr:0.1.1`, NeMo **2.4.1**), so results are
+comparable with theirs. The repo `.venv` has NeMo 3.0.0 — use it only on
+purpose: `make train USE_IMAGE=0`. Container runs mount the repo at `/src`
+(plus the host paths the manifests/audio resolve through, incl. the data
+partition symlink target — set `DATA_ROOTS` on other machines) and reuse the
+host Hugging Face cache + exported `HF_TOKEN`.
+
+Training knobs (defaults are desktop-sized; override per command or in a
+git-ignored `make.conf` — the research server wants `DEVICES = 2`). Targets
+ending in `-server` run the same command on both server GPUs:
+
+`TASK` `LANG_MODE` `DEVICES` `NUM_WORKERS` `BATCH_DUR` `VAL_EVERY` `TRAIN_ARGS`,
+and for pretrained runs `INIT` `LORA` `PROMPT_LANG`.
+
+```bash
+make test                       # self-check suites (data, manifests, training fixes)
+make stats LANG_MODE=azz TASK=asr   # manifest counts/hours/missing-audio
+
+# From scratch (FastConformer baseline)
+make train TRAIN_ARGS='--max-steps 5000'
+make train-server               # same on both server GPUs
+
+# Pretrained Canary fine-tuning (in-image; export HF_TOKEN in your shell first)
+make canary-lora TRAIN_ARGS='--max-steps 150 --val-check-interval 25'   # small LoRA test
+make canary-lora                # researcher recipe: 800 steps, batch 10x90 s
+make canary-lora-server         # same on 2 GPUs (pass --accumulate-grad-batches 5
+                                # in TRAIN_ARGS to keep the effective batch at ~900 s)
+make canary INIT=nvidia/canary-180m-flash TRAIN_ARGS='--max-steps 150'   # full FT, 180m
+
+# Data
+make build LANG_MODE=azz TASK=asr
+make package                    # reproducible audio+manifest tarballs
+```
+
+Runs resume automatically from `models/<exp_name>/last.ckpt`; use `--no-resume`
+(in `TRAIN_ARGS`) for a fresh run, and `--exp-name` to isolate experiments.
+
+### Training curves & logs
+
+Each run is keyed by its experiment name (`<exp>` below, printed at startup):
+
+- **Curves** — TensorBoard events in `logs/<exp>/version_N/` (val_wer/val_bleu,
+  train/val loss, learning rate). Open them with `make board` →
+  http://localhost:6006 (on the server: `ssh -L 6006:localhost:6006 server`,
+  then run `make board` there).
+- **Console log** — `logs/<exp>.log` (dedup report, cadence info, per-step
+  progress, resume notices).
+- **Artifacts** — `models/<exp>/`: `resolved_config.yaml` (exact hyperparams of
+  the run), the best `.ckpt`, `last.ckpt` (resume point), the deduped manifests
+  under `clean_manifests/`, and `<lang>_<task>_best.nemo` (the exported model,
+  LoRA merged in).
+
+`make clean` removes caches and `smoke_*`/`container_smoke_*` runs only.
+
+Container runs need a GPU visible to podman/docker (`nvidia-container-toolkit`;
+`GPU=` forces CPU-only). `make smoke` is the fast from-scratch pipeline check
+in the same image.
+
+### Regenerated vs. source of truth
+
+Everything below is **derived** — safe to delete; the commands rebuild it:
+
+| Path | Rebuilt by | Notes |
+|---|---|---|
+| `models/<exp>/clean_manifests/` | any training run (`--dedupe-audio`) | sha256 dedup cache; delete to re-scan the audio |
+| `tokenizers/<lang>/<task>/bpe_<vocab>/` | any from-scratch run | SentencePiece trained on the train manifest only |
+| `logs/<exp>/` and `logs/<exp>.log` | every run | TensorBoard curves + console log |
+| `models/<exp>/` (ckpts, `resolved_config.yaml`, `*_best.nemo`) | every run | `last.ckpt` is the resume point — delete it to force a fresh run (or pass `--no-resume`) |
+| `manifests/<lang>/<task>/` | `make build` | derived from the raw data under `datasets/` |
+| `datasets/fleurs/`, audio chunks under `datasets/nahuatl/audio_chunks/` | `make build BUILD_ARGS='--download'` (FLEURS: `make build-fleurs`) | resampled/segmented audio derived from the raw recordings |
+| `packages/*.tar` | `make package` | audio+manifests snapshot with sha256 checksums |
+| `.venv/` | `make sync` | the local NeMo 3.0.0 env (inert inside the container) |
+
+**Source of truth** (not regenerable — back this up): the raw recordings under
+`datasets/` (the `nahuatl` symlink is tracked, as a pointer, to the data
+partition; the audio itself is ignored), the original ELAN / manifest files,
+this repo's code and configs, and the nested `cli_speech_runpod/` checkout
+(its own repository/remote — never commit it from here).
+
+Do not commit run artifacts: `models/`, `logs/<exp>/`, `tokenizers/`,
+`manifests/`, `datasets/` audio, and `packages/` are machine-specific and
+regenerable (kept out of git; the historical logs live in `logs/legacy/`).
