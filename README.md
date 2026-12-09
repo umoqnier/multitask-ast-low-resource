@@ -69,27 +69,40 @@ in the same image.
 
 ### Run on the server (2× RTX A5000 24 GB, i9-14900)
 
-Data gets to the server via the packager (run on the desktop): build the
-manifests, `make package LANG=azz TASK=ast`, then `scp packages/azz_ast.tar`
-and extract at the repo root — its manifests use package-relative audio
-paths, so no path fixes are needed on the server.
+Data gets to the server via the packager. On the desktop, build the manifests
+and the tarball, then copy it over:
+
+```bash
+make build LANG_MODE=azz TASK=ast
+make package LANG_MODE=azz TASK=ast
+scp packages/azz_ast.tar server:multitask-ast-low-resource/packages/
+```
 
 One-time setup on the server:
 
 ```bash
 git clone <this repo> && cd multitask-ast-low-resource && uv sync
 podman pull docker.io/ivanvladimir/canary-asr:0.1.1
-tar -xf azz_ast.tar                 # audio/ + manifests/ (package-relative paths)
 export HF_TOKEN=...                 # in ~/.zshrc
 cat > make.conf <<'EOF'
 DEVICES = 2
 DATA_ROOTS =            # audio resolves inside the repo; no extra mounts
 NUM_WORKERS = 4         # 2 DDP procs x 4 workers; 33 GB RAM is comfortable
 ENV = OMP_NUM_THREADS=4 # intra-op threads per proc (24 cores / 2 GPUs)
+NET = host              # rootless podman + no /dev/net/tun (see below)
 EOF
+make unpack LANG_MODE=azz TASK=ast  # extract the tarball -> audio/ + manifests/azz/ast/
 make test
-make smoke TASK=ast LANG_MODE=azz   # sanity on the AST data, then launch for real
+make stats TASK=ast                 # then: sanity check on the AST data
+make smoke TASK=ast LANG_MODE=azz
 ```
+
+`NET = host` is needed when rootless podman cannot create its userspace
+network: without the `tun` kernel module the run dies before Python starts with
+`pasta failed ... Failed to open() /dev/net/tun`. The container only needs the
+network to download the `.nemo` checkpoints, and those are cached in the mounted
+`~/.cache/huggingface`, so a warm cache works offline. (To keep podman's default
+networking instead: `sudo modprobe tun` and add `tun` to `/etc/modules-load.d/`.)
 
 Full fine-tune, AST (researcher's 24 GB recipe, halved for 2 GPUs — see the
 Makefile comments for the audio-per-step math):
@@ -115,7 +128,7 @@ Everything below is **derived** — safe to delete; the commands rebuild it:
 | `models/<exp>/` (ckpts, `resolved_config.yaml`, `*_best.nemo`) | every run | `last.ckpt` is the resume point — delete it to force a fresh run (or pass `--no-resume`) |
 | `manifests/<lang>/<task>/` | `make build` | derived from the raw data under `datasets/` |
 | `datasets/fleurs/`, audio chunks under `datasets/nahuatl/audio_chunks/` | `make build BUILD_ARGS='--download'` (FLEURS: `make build-fleurs`) | resampled/segmented audio derived from the raw recordings |
-| `packages/*.tar` | `make package` | audio+manifests snapshot with sha256 checksums |
+| `packages/*.tar` (and the `audio/` + `manifests/` it unpacks) | `make package` / `make unpack` | audio+manifests snapshot with sha256 checksums |
 | `.venv/` | `make sync` | the local NeMo 3.0.0 env (inert inside the container) |
 
 **Source of truth** (not regenerable — back this up): the raw recordings under
