@@ -225,8 +225,11 @@ make.conf
 # Nemo repository
 nemo_speech/
 
-# Audio packages (reproducible per-lang/task tarballs)
+# Audio packages (reproducible per-lang/task tarballs) and what `make unpack`
+# extracts next to them (package-relative audio + the tarball's checksums)
 packages/
+/audio/
+/checksums.sha256
 
 # Generated experiment artifacts (regenerable; see README "Regenerated vs. source of truth")
 logs/*
