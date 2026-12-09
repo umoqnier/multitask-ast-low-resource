@@ -16,8 +16,9 @@ partition symlink target — set `DATA_ROOTS` on other machines) and reuse the
 host Hugging Face cache + exported `HF_TOKEN`.
 
 Training knobs (defaults are desktop-sized; override per command or in a
-git-ignored `make.conf` — the research server wants `DEVICES = 2`). Targets
-ending in `-server` run the same command on both server GPUs:
+git-ignored `make.conf` — the research server's full contents are in the
+"Run on the server" section). Targets ending in `-server` run the same
+command on both server GPUs:
 
 `TASK` `LANG_MODE` `DEVICES` `NUM_WORKERS` `BATCH_DUR` `VAL_EVERY` `TRAIN_ARGS`,
 and for pretrained runs `INIT` `LORA` `PROMPT_LANG`.
@@ -65,6 +66,42 @@ Each run is keyed by its experiment name (`<exp>` below, printed at startup):
 Container runs need a GPU visible to podman/docker (`nvidia-container-toolkit`;
 `GPU=` forces CPU-only). `make smoke` is the fast from-scratch pipeline check
 in the same image.
+
+### Run on the server (2× RTX A5000 24 GB, i9-14900)
+
+Data gets to the server via the packager (run on the desktop): build the
+manifests, `make package LANG=azz TASK=ast`, then `scp packages/azz_ast.tar`
+and extract at the repo root — its manifests use package-relative audio
+paths, so no path fixes are needed on the server.
+
+One-time setup on the server:
+
+```bash
+git clone <this repo> && cd multitask-ast-low-resource && uv sync
+podman pull docker.io/ivanvladimir/canary-asr:0.1.1
+tar -xf azz_ast.tar                 # audio/ + manifests/ (package-relative paths)
+export HF_TOKEN=...                 # in ~/.zshrc
+cat > make.conf <<'EOF'
+DEVICES = 2
+DATA_ROOTS =            # audio resolves inside the repo; no extra mounts
+NUM_WORKERS = 4         # 2 DDP procs x 4 workers; 33 GB RAM is comfortable
+ENV = OMP_NUM_THREADS=4 # intra-op threads per proc (24 cores / 2 GPUs)
+EOF
+make test
+make smoke TASK=ast LANG_MODE=azz   # sanity on the AST data, then launch for real
+```
+
+Full fine-tune, AST (researcher's 24 GB recipe, halved for 2 GPUs — see the
+Makefile comments for the audio-per-step math):
+
+```bash
+make canary-server TASK=ast TRAIN_ARGS='--batch-duration 60 \
+  --accumulate-grad-batches 1 --max-steps 6000 --val-check-interval 600'
+```
+
+If GPU utilization looks starved (no NVLink → PCIe all-reduce), run two
+independent single-GPU runs instead: drop `-server` and double to
+`--max-steps 12000 --val-check-interval 1200`.
 
 ### Regenerated vs. source of truth
 
