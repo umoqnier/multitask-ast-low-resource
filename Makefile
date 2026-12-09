@@ -11,6 +11,7 @@
 #   DEVICES = 2                  # research server
 #   NUM_WORKERS = 2              # ~14 GiB RAM free on the desktop; keep low
 #   DATA_ROOTS = /mnt/<uuid>     # wherever the audio really lives on this host
+#   NET = host                   # hosts without /dev/net/tun (see NET below)
 #
 # Mounts for container runs (this is what the researcher's run_job.sh does, and
 # why training works from inside the image at all):
@@ -23,7 +24,7 @@
 # the run writes are owned by you.
 #
 # User knobs: TASK LANG_MODE DEVICES NUM_WORKERS BATCH_DUR VAL_EVERY TRAIN_ARGS
-# INIT LORA PROMPT_LANG IMAGE CONTAINER GPU USE_IMAGE DATA_ROOTS HF_CACHE.
+# INIT LORA PROMPT_LANG IMAGE CONTAINER GPU GPUS USE_IMAGE NET DATA_ROOTS HF_CACHE.
 # INIT_OPT/ACC_ARGS/SMOKE_ARGS are internal (set by the targets below);
 # TRAIN_ARGS is yours and always wins.
 
@@ -37,6 +38,14 @@ GPU_FLAGS  = $(if $(GPU),--device nvidia.com/gpu=$(GPUS),)
 # DataLoader workers share batches through /dev/shm; podman's 64 MB default kills
 # them with "Bus error ... insufficient shared memory".
 SHM       ?= 8g
+# Rootless podman networks containers with pasta (passt), which needs
+# /dev/net/tun; on a kernel without the tun module the run dies before Python
+# starts ("pasta failed ... Failed to open() /dev/net/tun"). NET=host skips the
+# tap device. Network is only needed to download the .nemo checkpoints, and they
+# land in the mounted HF cache, so a warm cache needs no network at all.
+# (The permanent fix on the host is `sudo modprobe tun` + /etc/modules-load.d.)
+NET       ?=
+NET_FLAGS  = $(if $(NET),--network $(NET),)
 # Container runs reuse the host Hugging Face cache (31 GB here) and the exported
 # HF_TOKEN, so a 3.5 GB .nemo downloads once. Bare `-e HF_TOKEN` forwards the
 # host value without putting it on the command line (visible in `podman inspect`).
@@ -63,8 +72,8 @@ MOUNTS = -v $(PWD):/src:Z -v $(PWD):$(PWD):Z \
 
 # The command that launches a training script: in-image or in-venv.
 ifeq ($(USE_IMAGE),1)
-RUN_TRAIN = $(CONTAINER) run --rm $(GPU_FLAGS) --shm-size $(SHM) $(MOUNTS) \
-            $(ENV_FLAGS) -w /src $(IMAGE) python
+RUN_TRAIN = $(CONTAINER) run --rm $(GPU_FLAGS) --shm-size $(SHM) $(NET_FLAGS) \
+            $(MOUNTS) $(ENV_FLAGS) -w /src $(IMAGE) python
 else
 RUN_TRAIN = $(RUN) python
 endif
