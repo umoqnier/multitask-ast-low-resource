@@ -103,7 +103,7 @@ TRAIN = $(RUN_TRAIN) scripts/train_nemo_multitask.py \
 
 .PHONY: help sync test train train-server smoke canary canary-lora \
         canary-lora-server canary-server build build-fleurs stats audio-stats \
-        board package package-dry clean
+        board package package-dry unpack clean
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z0-9_.-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -179,7 +179,18 @@ board: ## TensorBoard over logs/ (curves: val_wer/bleu, losses, lr; http://local
 	$(RUN) tensorboard --logdir logs --port 6006
 
 package: ## build reproducible per-(lang,task) audio+manifest tarballs
-	$(RUN) python scripts/package_audio_by_lang_task.py
+	$(RUN) python scripts/package_audio_by_lang_task.py --lang $(LANG_MODE) --task $(TASK)
+
+# The tarball stores package-relative audio paths (audio/<repo-relative path>)
+# and flat manifests; the trainer wants manifests/<lang>/<task>/<split>_manifest.json
+# and resolves audio relative to the repo root (the container's /src), so
+# extracting at the repo root + this rename is all a new host needs.
+unpack: ## extract packages/<lang>_<task>.tar into repo-relative audio/ + manifests/
+	@test -f packages/$(LANG_MODE)_$(TASK).tar || { echo "no packages/$(LANG_MODE)_$(TASK).tar - copy it from the desktop (scp packages/azz_ast.tar .)"; exit 1; }
+	tar -xf packages/$(LANG_MODE)_$(TASK).tar
+	mkdir -p manifests/$(LANG_MODE)/$(TASK)
+	$(foreach s,train val test,mv -f manifests/$(s)_manifest.jsonl manifests/$(LANG_MODE)/$(TASK)/$(s)_manifest.json ;)
+	@$(MAKE) --no-print-directory stats LANG_MODE=$(LANG_MODE) TASK=$(TASK)
 
 package-dry: ## report tarball groups without writing anything
 	$(RUN) python scripts/package_audio_by_lang_task.py --dry-run
