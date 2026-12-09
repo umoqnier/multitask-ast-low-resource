@@ -224,3 +224,21 @@ nemo_speech/
 
 # Audio packages (reproducible per-lang/task tarballs)
 packages/
+
+# Generated experiment artifacts (regenerable; see README "Regenerated vs. source of truth")
+logs/*
+!logs/.gitkeep
+!logs/legacy/
+models/*
+!models/.gitkeep
+tokenizers/*
+!tokenizers/.gitkeep
+manifests/*
+!manifests/.gitkeep
+datasets/*
+!datasets/.gitkeep
+!datasets/nahuatl
+
+# Nested researcher repository (own remote; never committed from here)
+cli_speech_runpod/
+logs/legacy/
