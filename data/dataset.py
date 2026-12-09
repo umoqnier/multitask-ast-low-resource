@@ -2,7 +2,7 @@ from typing import Protocol
 
 import torch
 from lhotse import CutSet
-from lhotse.cut import Cut
+from lhotse.cut import Cut, PaddingCut
 from lhotse.dataset import AudioSamples
 from lhotse.dataset.collation import collate_vectors
 from nemo.collections.asr.data.audio_to_text_lhotse_prompted import (
@@ -42,12 +42,17 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         self.prompt_format_fn = get_prompt_format_fn(Cut, self.prompt)
         self.print_batches = print_batches
         self.prompt_lang = prompt_lang
+        # NeMo 3.x CanaryTokenizer exposes tokenizers_dict; NeMo 2.4.x exposes
+        # .langs. Supported languages = tokenizer langs minus the control-token
+        # vocab; None only for tokenizers with no language registry at all.
         tok_dict = getattr(self.tokenizer, "tokenizers_dict", None)
-        self.supported_langs = (
-            {k for k in tok_dict.keys() if k != "spl_tokens"}
-            if isinstance(tok_dict, dict)
-            else None
-        )
+        if isinstance(tok_dict, dict):
+            self.supported_langs = {k for k in tok_dict if k != "spl_tokens"}
+        else:
+            langs = getattr(self.tokenizer, "langs", None)
+            self.supported_langs = (
+                {l for l in langs if l != "spl_tokens"} if langs else None
+            )
 
     def _map_lang(self, lang: str | None) -> str | None:
         if not lang or self.supported_langs is None or lang in self.supported_langs:
@@ -63,34 +68,46 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         if not self.prompt_lang and self.supported_langs is None:
             return self.prompt_format_fn(cut, self.prompt)
 
-        custom = cut.custom or {}
-        orig_src = custom.get("source_lang")
-        orig_tgt = custom.get("target_lang")
-        orig_sup_langs = [s.language for s in cut.supervisions]
-
-        mapped_src = self._map_lang(orig_src)
-        mapped_tgt = self._map_lang(orig_tgt)
-        changed = (mapped_src != orig_src) or (mapped_tgt != orig_tgt)
-        if not changed and all(self._map_lang(l) == l for l in orig_sup_langs):
-            return self.prompt_format_fn(cut, self.prompt)
+        # Bucket padding wraps cuts in a MixedCut, and the image's lhotse
+        # (1.30.3) raises on MixedCut.custom; lhotse >= 1.31 resolves it to the
+        # single inner cut. Reach the inner non-padding cuts explicitly so the
+        # prompt-lang mapping works on both versions.
+        inner_cuts = (
+            [t.cut for t in cut.tracks if not isinstance(t.cut, PaddingCut)]
+            if hasattr(cut, "tracks")
+            else [cut]
+        )
+        # Per-cut snapshots of the fields we temporarily overwrite; the restore
+        # keeps manifest source_lang/target_lang on the returned CutSet, so
+        # MultiTaskMetric constraints (.source_lang==.target_lang vs !=) stay
+        # accurate.
+        snapshot = [
+            (
+                c,
+                {
+                    k: c.custom[k]
+                    for k in ("source_lang", "target_lang")
+                    if c.custom and k in c.custom
+                },
+                [s.language for s in c.supervisions],
+            )
+            for c in inner_cuts
+        ]
 
         try:
-            if "source_lang" in custom:
-                custom["source_lang"] = mapped_src
-            if "target_lang" in custom:
-                custom["target_lang"] = mapped_tgt
-            for sup, orig_l in zip(cut.supervisions, orig_sup_langs):
-                sup.language = self._map_lang(orig_l)
+            for c, orig_custom, orig_sup_langs in snapshot:
+                if c.custom:
+                    for key, orig in orig_custom.items():
+                        c.custom[key] = self._map_lang(orig)
+                for sup, orig_l in zip(c.supervisions, orig_sup_langs):
+                    sup.language = self._map_lang(orig_l)
             return self.prompt_format_fn(cut, self.prompt)
         finally:
-            # Preserve manifest source_lang/target_lang on the returned CutSet so
-            # MultiTaskMetric constraints (.source_lang==.target_lang vs !=) stay accurate.
-            if "source_lang" in custom:
-                custom["source_lang"] = orig_src
-            if "target_lang" in custom:
-                custom["target_lang"] = orig_tgt
-            for sup, orig_l in zip(cut.supervisions, orig_sup_langs):
-                sup.language = orig_l
+            for c, orig_custom, orig_sup_langs in snapshot:
+                if c.custom:
+                    c.custom.update(orig_custom)
+                for sup, orig_l in zip(c.supervisions, orig_sup_langs):
+                    sup.language = orig_l
 
     def __getitem__(self, cuts: CutSet) -> PromptedAudioToTextMiniBatch:
         # TODO: Implement augmentations
