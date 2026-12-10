@@ -11,6 +11,7 @@
 #   DEVICES = 2                  # research server
 #   NUM_WORKERS = 2              # ~14 GiB RAM free on the desktop; keep low
 #   DATA_ROOTS = /mnt/<uuid>     # wherever the audio really lives on this host
+#                                # (readlink -f datasets/nahuatl)
 #   NET = host                   # hosts without /dev/net/tun (see NET below)
 #
 # Mounts for container runs (this is what the researcher's run_job.sh does, and
@@ -18,8 +19,9 @@
 #   $(PWD) -> /src          the code the run uses (model dirs, tokenizers and
 #                           logs stay in the repo, shared with local runs)
 #   $(PWD) -> $(PWD)        manifests store HOST-ABSOLUTE audio paths
-#   DATA_ROOTS -> same path  datasets/nahuatl is a symlink into the data
-#                           partition; a bind mount does not follow symlinks
+#   DATA_ROOTS -> same path  datasets/nahuatl is a per-host (untracked)
+#                           symlink outside the repo; a bind mount does not
+#                           follow symlinks, so mount its target too
 # The image's own /app copy is never used; podman is rootless here, so artifacts
 # the run writes are owned by you.
 #

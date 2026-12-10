@@ -243,7 +243,9 @@ manifests/*
 !manifests/.gitkeep
 datasets/*
 !datasets/.gitkeep
-!datasets/nahuatl
+# datasets/nahuatl is a per-host symlink to wherever the raw recordings live
+# (desktop: a data partition; server: a sibling checkout). Each machine creates
+# its own; the tarballs in packages/ carry audio for hosts that have none.
 
 # Nested researcher repository (own remote; never committed from here)
 cli_speech_runpod/

@@ -11,9 +11,9 @@ for the lightweight targets (`uv sync` once; `make sync` re-syncs it).
 (`docker.io/ivanvladimir/canary-asr:0.1.1`, NeMo **2.4.1**), so results are
 comparable with theirs. The repo `.venv` has NeMo 3.0.0 — use it only on
 purpose: `make train USE_IMAGE=0`. Container runs mount the repo at `/src`
-(plus the host paths the manifests/audio resolve through, incl. the data
-partition symlink target — set `DATA_ROOTS` on other machines) and reuse the
-host Hugging Face cache + exported `HF_TOKEN`.
+(plus the host paths the manifests/audio resolve through — `datasets/nahuatl`
+is a per-host symlink whose target must be in `DATA_ROOTS` for container
+runs) and reuse the host Hugging Face cache + exported `HF_TOKEN`.
 
 Training knobs (defaults are desktop-sized; override per command or in a
 git-ignored `make.conf` — the research server's full contents are in the
@@ -100,14 +100,15 @@ make stats TASK=ast                 # then: sanity check on the AST data
 make smoke TASK=ast LANG_MODE=azz
 ```
 
-`DATA_ROOTS` must list the host directory that `datasets/nahuatl` resolves
-through (`readlink -f datasets/nahuatl`), because the container gets bind
-mounts, not symlinks. With `make unpack` the audio lands in a real `audio/`
-dir inside the repo, so it stays empty. If you ran `make build` on the server
-instead, the chunks were written through the tracked `datasets/nahuatl`
-symlink into its target partition — mount that (usually
-`/mnt/<uuid>`), otherwise `make stats` passes on the host (it follows
-symlinks) and the container run dies on "references missing audio".
+`datasets/nahuatl` is **not tracked** — it's a per-host symlink to wherever
+the raw recordings live (create it yourself: `ln -s /path/to/nahuatl
+datasets/nahuatl`, or `make unpack` and point it at `audio/datasets/nahuatl`
+under the repo). Container runs get bind mounts, not symlinks, so `DATA_ROOTS`
+in `make.conf` must list the directory that `readlink -f datasets/nahuatl`
+resolves to (or its mount root) — otherwise `make stats` passes on the host,
+which follows symlinks, and the container run dies on "references missing
+audio". With `make unpack` the audio lives inside the repo and `DATA_ROOTS`
+stays empty.
 
 `NET = host` is needed when rootless podman cannot create its userspace
 network: without the `tun` kernel module the run dies before Python starts with
@@ -143,11 +144,12 @@ Everything below is **derived** — safe to delete; the commands rebuild it:
 | `packages/*.tar` (and the `audio/` + `manifests/` it unpacks) | `make package` / `make unpack` | audio+manifests snapshot with sha256 checksums |
 | `.venv/` | `make sync` | the local NeMo 3.0.0 env (inert inside the container) |
 
-**Source of truth** (not regenerable — back this up): the raw recordings under
-`datasets/` (the `nahuatl` symlink is tracked, as a pointer, to the data
-partition; the audio itself is ignored), the original ELAN / manifest files,
-this repo's code and configs, and the nested `cli_speech_runpod/` checkout
-(its own repository/remote — never commit it from here).
+**Source of truth** (not regenerable — back this up): the raw recordings the
+per-host `datasets/nahuatl` symlink points at (the symlink itself is ignored;
+`packages/*.tar` are portable copies of the derived audio), the original ELAN
+/ manifest files, this repo's code and configs, and the nested
+`cli_speech_runpod/` checkout (its own repository/remote — never commit it
+from here).
 
 Do not commit run artifacts: `models/`, `logs/<exp>/`, `tokenizers/`,
 `manifests/`, `datasets/` audio, and `packages/` are machine-specific and
