@@ -20,8 +20,10 @@ git-ignored `make.conf` — the research server's full contents are in the
 "Run on the server" section). Targets ending in `-server` run the same
 command on both server GPUs:
 
-`TASK` `LANG_MODE` `DEVICES` `NUM_WORKERS` `BATCH_DUR` `VAL_EVERY` `TRAIN_ARGS`,
-and for pretrained runs `INIT` `LORA` `PROMPT_LANG`.
+`TASK` `LANG_MODE` `DEVICES` `NUM_WORKERS` `BATCH_DUR` `VAL_EVERY` `ACCUM`
+`VAL_BATCH` `TRAIN_ARGS`, and for pretrained runs `INIT` `LORA` `PROMPT_LANG`.
+`TRAIN_ARGS` is appended last and always wins (click takes the last flag), so
+use it to override anything a preset sets.
 
 ```bash
 make test                       # self-check suites (data, manifests, training fixes)
@@ -36,6 +38,9 @@ make canary-lora TRAIN_ARGS='--max-steps 150 --val-check-interval 25'   # small 
 make canary-lora                # researcher recipe: 800 steps, batch 10x90 s
 make canary-lora-server         # same on 2 GPUs (pass --accumulate-grad-batches 5
                                 # in TRAIN_ARGS to keep the effective batch at ~900 s)
+make canary-server TASK=ast     # full FT, 24 GB-safe defaults (see "Fitting a full
+                                # fine-tune in 24 GB"); pilot it first with
+                                # make canary-pilot TASK=ast
 make canary INIT=nvidia/canary-180m-flash TRAIN_ARGS='--max-steps 150'   # full FT, 180m
 
 # Data
@@ -57,7 +62,6 @@ when fine-tuning a pretrained Canary (`make canary*` passes it).
 extra. Only **from-scratch AST** (`make train TASK=ast`, the FastConformer
 baseline) builds its own `spl_tokens`, and `prompt_tokens_for_task()` is what
 puts `|en|` in it — the AST smoke run is the test that covers it.
->>>>>>> 74e2537 (feat(ast): prompt the AST source with Canary's own |en| token)
 
 ### Training curves & logs
 
@@ -74,7 +78,7 @@ Each run is keyed by its experiment name (`<exp>` below, printed at startup):
   under `clean_manifests/`, and `<lang>_<task>_best.nemo` (the exported model,
   LoRA merged in).
 
-`make clean` removes caches and `smoke_*`/`container_smoke_*` runs only.
+`make clean` removes caches, `smoke_*` and `pilot_*` runs only.
 
 Container runs need a GPU visible to podman/docker (`nvidia-container-toolkit`;
 `GPU=` forces CPU-only). `make smoke` is the fast from-scratch pipeline check
@@ -103,7 +107,8 @@ export HF_TOKEN=...                 # in ~/.zshrc
 cat > make.conf <<'EOF'
 DEVICES = 2
 DATA_ROOTS =            # see below: the dir the datasets/nahuatl symlink resolves to
-NUM_WORKERS = 4         # 2 DDP procs x 4 workers; 33 GB RAM is comfortable
+NUM_WORKERS = 4         # 2 DDP procs x 4 workers; drop to 1 if the kernel OOM-kills
+                        # dataloader workers (33 GB RAM is the tight constraint)
 ENV = OMP_NUM_THREADS=4 # intra-op threads per proc (24 cores / 2 GPUs)
 NET = host              # rootless podman + no /dev/net/tun (see below)
 EOF
@@ -130,17 +135,55 @@ network to download the `.nemo` checkpoints, and those are cached in the mounted
 `~/.cache/huggingface`, so a warm cache works offline. (To keep podman's default
 networking instead: `sudo modprobe tun` and add `tun` to `/etc/modules-load.d/`.)
 
-Full fine-tune, AST (researcher's 24 GB recipe, halved for 2 GPUs — see the
-Makefile comments for the audio-per-step math):
+Full fine-tune, AST (`make canary-server` presets the 24 GB-safe sizing below):
 
 ```bash
-make canary-server TASK=ast TRAIN_ARGS='--batch-duration 60 \
-  --accumulate-grad-batches 1 --max-steps 6000 --val-check-interval 600'
+make canary-server TASK=ast   # 30s x 2 accumulation, val batch 4, 6000 steps, val every 600
 ```
 
 If GPU utilization looks starved (no NVLink → PCIe all-reduce), run two
 independent single-GPU runs instead: drop `-server` and double to
 `--max-steps 12000 --val-check-interval 1200`.
+
+### Fitting a full fine-tune in 24 GB
+
+A full fine-tune of Canary-1B costs **~18.6 GB per GPU** (fp32 master weights +
+fp32 grads + AdamW moments + bf16 weights) *before any activations*, and **DDP
+does not shard that** — each A5000 holds a full copy, then adds gradient buckets
+(~1.8 GB bf16) and NCCL buffers. That is why batch sizes that work on one card
+OOM under DDP, and why the researcher's cloud recipe (900 s audio batches, needs
+≥ 80 GB) has to shrink: their 24 GB config
+(`cli_speech_runpod/configs/train/canary_1b_azz_local.yaml`) uses 60 s and
+estimates ~22 GB peak, which a bare 3090 tolerates and a DDP rank does not.
+
+`make canary` / `canary-server` therefore default to **`--batch-duration 30
+--accumulate-grad-batches 2`** (120 s of audio per optimizer step on 2 GPUs, 60 s
+on 1) plus **`--batch-size 4`** for validation, which is a separate limit: val
+uses static-size batching, so it pads every utterance to the longest in its batch
+and OOMs independently of `batch_duration`. The knobs are `BATCH_DUR` /
+`VAL_EVERY` / `ACCUM` / `VAL_BATCH`; the preset flags land in `ACC_ARGS` *after*
+them, so override through `TRAIN_ARGS`.
+
+Ladder when it still runs out of memory:
+
+| Symptom | Next knob |
+|---|---|
+| OOM in a train step at 30 s | `TRAIN_ARGS='--batch-duration 20 --accumulate-grad-batches 3'` (accumulation costs no VRAM) |
+| Need the full FT to fit | add `--freeze-encoder` (drops encoder grads + AdamW state; prompts unchanged, decoder/head learns the translation) |
+| Want a bigger audio batch | `make canary-lora-server` — base frozen (~10 GB less), fits 180 s batches, `--lr 1e-3` |
+| `DataLoader worker (pid …) is killed by signal: Killed` / `DefaultCPUAllocator: not enough memory` | **system** RAM, not VRAM → `NUM_WORKERS = 1` in `make.conf` (train dataloader pins memory; 2 DDP ranks × N workers on 33 GB) |
+
+Always pilot before a long run and read s/step — it scales linearly with
+`--accumulate-grad-batches`:
+
+```bash
+make canary-pilot TASK=ast    # 20 steps of the exact server preset: exp name pilot_<lang>_<task>
+make clean                    # drops smoke_* and pilot_* runs (keeps real runs)
+```
+
+For the A5000s with 5.6 h of AST data, expect roughly 15–20 h for the 6000-step
+run at 30 s batches; if the pilot shows ≳ 8 s/step, budget `--max-steps 4000
+--val-check-interval 600` instead.
 
 ### Regenerated vs. source of truth
 

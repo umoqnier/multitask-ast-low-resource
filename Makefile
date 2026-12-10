@@ -25,8 +25,9 @@
 # The image's own /app copy is never used; podman is rootless here, so artifacts
 # the run writes are owned by you.
 #
-# User knobs: TASK LANG_MODE DEVICES NUM_WORKERS BATCH_DUR VAL_EVERY TRAIN_ARGS
-# INIT LORA PROMPT_LANG IMAGE CONTAINER GPU GPUS USE_IMAGE NET DATA_ROOTS HF_CACHE.
+# User knobs: TASK LANG_MODE DEVICES NUM_WORKERS BATCH_DUR VAL_EVERY ACCUM
+# VAL_BATCH TRAIN_ARGS INIT LORA PROMPT_LANG IMAGE CONTAINER GPU GPUS USE_IMAGE
+# NET DATA_ROOTS HF_CACHE.
 # INIT_OPT/ACC_ARGS/SMOKE_ARGS are internal (set by the targets below);
 # TRAIN_ARGS is yours and always wins.
 
@@ -87,6 +88,13 @@ DEVICES     ?= 1
 NUM_WORKERS ?= 2
 BATCH_DUR   ?= 60
 VAL_EVERY   ?= 100
+# Microbatches accumulated per optimizer step. Free in VRAM: same peak memory,
+# more audio per optimizer step, so it is the knob to raise when BATCH_DUR has
+# to shrink (see the pretrained-Canary section below).
+ACCUM       ?= 1
+# Val/test batch size. Static (non-duration) batching pads every utterance to
+# the longest in the batch, so validation OOMs independently of BATCH_DUR.
+VAL_BATCH   ?= 8
 TRAIN_ARGS  ?=
 # Pretrained entry: make canary-lora INIT=nvidia/canary-1b-flash LORA=attn-ffn-r16
 INIT        ?= nvidia/canary-1b-flash
@@ -101,10 +109,11 @@ TRAIN = $(RUN_TRAIN) scripts/train_nemo_multitask.py \
   --task $(TASK) --language-mode $(LANG_MODE) \
   --devices $(DEVICES) --num-data-workers $(NUM_WORKERS) \
   --batch-duration $(BATCH_DUR) --val-check-interval $(VAL_EVERY) \
+  --accumulate-grad-batches $(ACCUM) --batch-size $(VAL_BATCH) \
   $(INIT_OPT) $(ACC_ARGS) $(TRAIN_ARGS) $(SMOKE_ARGS)
 
 .PHONY: help sync test train train-server smoke canary canary-lora \
-        canary-lora-server canary-server build build-fleurs stats audio-stats \
+        canary-lora-server canary-server canary-pilot build build-fleurs stats audio-stats \
         board package package-dry unpack clean
 
 help: ## list targets
@@ -137,18 +146,31 @@ smoke: ## ~20-step from-scratch pipeline check (dedup + val + best .nemo export)
 # ---- pretrained Canary -------------------------------------------------------
 # HF_TOKEN must be exported (it lives in ~/.zshrc; a new shell picks it up).
 # The flash repos are not gated, but keep the token: some nvidia models are.
-# The script defaults lr to 1e-3 (LoRA) / 1e-4 (full FT). ACC_ARGS below is the
-# researcher recipe (800 optimizer steps, effective batch ~900 s = 10 x 90 s,
-# validation every 80 steps, warmup auto = 10% of max-steps); TRAIN_ARGS wins.
-# Small test on a few hours of azz (~20 min on a 3090):
-#   make canary-lora TRAIN_ARGS='--max-steps 150 --val-check-interval 25'
-# Note: on 2 GPUs each device gets its own 90 s batch, so the effective batch
-# doubles; pass TRAIN_ARGS='--accumulate-grad-batches 5' to keep it at ~900 s.
+# The script defaults lr to 1e-3 (LoRA) / 1e-4 (full FT); warmup is auto = 10% of
+# --max-steps.
+#
+# Sizing a FULL fine-tune of the 1B: each GPU keeps its own copy of weights +
+# grads + AdamW state, ~18.6 GB before any activations, and DDP does NOT shard
+# that. The researcher's cloud recipe (900 s batches) needs >=80 GB; their 24 GB
+# config (cli_speech_runpod/configs/train/canary_1b_azz_local.yaml) drops to 60 s
+# and estimates ~22 GB peak — what a bare 3090 tolerates. Under DDP add gradient
+# buckets + NCCL buffers on top, so the preset here uses 30 s x 2 accumulation
+# (= 120 s of audio per optimizer step on 2 GPUs, 60 s on 1) and caps validation
+# batches. Preset flags live in ACC_ARGS, which comes after the knob defaults, so
+# always override them through TRAIN_ARGS (click: last flag wins), e.g.
+#   make canary-server TASK=ast TRAIN_ARGS='--max-steps 20 --val-check-interval 10 --exp-name pilot --no-resume'
+#   make canary-server TASK=ast TRAIN_ARGS='--batch-duration 20 --accumulate-grad-batches 3'   # still OOM
+#   make canary-server TASK=ast TRAIN_ARGS='--freeze-encoder'      # more headroom
+#   make canary-lora-server ...                                    # base frozen, 180 s batches
+# On a >=80 GB card use the researcher's cloud recipe:
+#   TRAIN_ARGS='--batch-duration 90 --accumulate-grad-batches 10 --max-steps 800 --val-check-interval 80'
 
-canary: ## full fine-tune of INIT (1B needs >=24 GB; 180m fits anywhere)
+# 24 GB-safe sizing + a step budget for ~5 h of data (6000 steps x 120 s/step
+# = 200 h of audio, ~36 passes over 5.6 h deduped).
+canary: ## full fine-tune of INIT, 24 GB-safe (1B needs >=24 GB; 180m fits anywhere)
 	$(MAKE) train \
 	  INIT_OPT='--init-from-pretrained $(INIT) --prompt-lang $(PROMPT_LANG)' \
-	  ACC_ARGS='--batch-duration 90 --accumulate-grad-batches 10 --max-steps 800 --val-check-interval 80'
+	  ACC_ARGS='--batch-duration 30 --accumulate-grad-batches 2 --batch-size 4 --max-steps 6000 --val-check-interval 600'
 
 canary-lora: ## LoRA fine-tune of INIT on one GPU (24 GB)
 	$(MAKE) train \
@@ -157,6 +179,9 @@ canary-lora: ## LoRA fine-tune of INIT on one GPU (24 GB)
 
 canary-server: ## full fine-tune of INIT on the 2-GPU server
 	$(MAKE) canary DEVICES=2
+
+canary-pilot: ## 20-step timing probe of the full-FT preset (read s/step, then `make clean`)
+	$(MAKE) canary-server SMOKE_ARGS='--exp-name pilot_$(LANG_MODE)_$(TASK) --max-steps 20 --val-check-interval 10 --no-resume'
 
 canary-lora-server: ## LoRA fine-tune of INIT on the 2-GPU server
 	$(MAKE) canary-lora DEVICES=2
@@ -200,6 +225,8 @@ unpack: ## extract packages/<lang>_<task>.tar into repo-relative audio/ + manife
 package-dry: ## report tarball groups without writing anything
 	$(RUN) python scripts/package_audio_by_lang_task.py --dry-run
 
-clean: ## remove caches and smoke runs (keeps real model/tokenizer artifacts)
+clean: ## remove caches, smoke runs and pilot runs (keeps real model/tokenizer artifacts)
 	rm -rf .pytest_cache __pycache__ */__pycache__
-	rm -rf models/smoke_* models/container_smoke_*
+	rm -rf models/smoke_* models/container_smoke_* models/pilot_*
+	rm -f logs/smoke_*.log logs/container_smoke_*.log logs/pilot_*.log
+	rm -rf logs/pilot_*
