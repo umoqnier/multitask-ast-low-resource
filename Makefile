@@ -169,7 +169,10 @@ build-fleurs: ## small FLEURS-es manifests for quick pipeline tests
 	$(MAKE) build LANG_MODE=fleurs TASK=asr BUILD_ARGS='--target-hours 1 --streaming'
 
 stats: ## manifest counts/durations/audio presence for the current LANG_MODE/TASK
-	$(RUN) python scripts/manifest_stats.py \
+	# Runs with $(RUN_TRAIN), i.e. inside the image when USE_IMAGE=1, so the
+	# audio-presence preflight sees exactly the bind mounts the training run sees
+	# (the host follows the datasets/nahuatl symlink; the container does not).
+	$(RUN_TRAIN) scripts/manifest_stats.py \
 	  --manifests-dir manifests --language-mode $(LANG_MODE) --task $(TASK)
 
 audio-stats: ## raw audio inventory under datasets/ (files, size, hours)

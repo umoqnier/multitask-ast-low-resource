@@ -89,7 +89,7 @@ sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
 export HF_TOKEN=...                 # in ~/.zshrc
 cat > make.conf <<'EOF'
 DEVICES = 2
-DATA_ROOTS =            # audio resolves inside the repo; no extra mounts
+DATA_ROOTS =            # see below: the dir the datasets/nahuatl symlink resolves to
 NUM_WORKERS = 4         # 2 DDP procs x 4 workers; 33 GB RAM is comfortable
 ENV = OMP_NUM_THREADS=4 # intra-op threads per proc (24 cores / 2 GPUs)
 NET = host              # rootless podman + no /dev/net/tun (see below)
@@ -99,6 +99,15 @@ make test
 make stats TASK=ast                 # then: sanity check on the AST data
 make smoke TASK=ast LANG_MODE=azz
 ```
+
+`DATA_ROOTS` must list the host directory that `datasets/nahuatl` resolves
+through (`readlink -f datasets/nahuatl`), because the container gets bind
+mounts, not symlinks. With `make unpack` the audio lands in a real `audio/`
+dir inside the repo, so it stays empty. If you ran `make build` on the server
+instead, the chunks were written through the tracked `datasets/nahuatl`
+symlink into its target partition — mount that (usually
+`/mnt/<uuid>`), otherwise `make stats` passes on the host (it follows
+symlinks) and the container run dies on "references missing audio".
 
 `NET = host` is needed when rootless podman cannot create its userspace
 network: without the `tun` kernel module the run dies before Python starts with
