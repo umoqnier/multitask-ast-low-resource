@@ -1,7 +1,7 @@
 """Package audio + manifests per (language, task) for reproducibility.
 
 Streams the JSONL manifests under manifests/{dataset}/{task}/ (never loading
-them fully), groups records by (source_lang, task), copies the referenced
+fully), groups records by (spoken language, task), copies the referenced
 audio, rewrites audio_filepath to package-relative paths, and emits one
 reproducible .tar per group (sorted entries, fixed metadata, uncompressed —
 audio is already compressed):
@@ -163,7 +163,14 @@ def main(manifests_dir, out_dir, lang, task, dry_run, keep_staging):
         if task and task_dir not in task:
             continue
         for rec in iter_records(mpath):
-            rec_lang = str(rec.get("source_lang") or rec.get("language") or dataset)
+            # Group by the *spoken* language: AST rows carry source_lang=en
+            # (Canary's prompt token), and the real language is in `lang`.
+            rec_lang = str(
+                rec.get("lang")
+                or rec.get("source_lang")
+                or rec.get("language")
+                or dataset
+            )
             rec_task = str(rec.get("task") or task_dir)
             if (lang and rec_lang not in lang) or (task and rec_task not in task):
                 continue
