@@ -30,6 +30,12 @@ SPLITS_RATIOS = {"train": 0.8, "test": 0.1, "validation": 0.1}
 # Manifest directory names (--language-mode) mapped to the language IDs used in
 # Canary prompts and sub-tokenizer names, plus the shared AST target language.
 LANG_CODES = {"azz": "azz", "map": "map", "que": "que", "an4": "en", "fleurs": "es"}
+# AST entries are prompted the way Canary was trained (en->X): source_lang is
+# the *prompt token* |en|, a Canary default (no <|azz|> exists and none are
+# added), so it must never be read as "the audio is English". The real spoken
+# language lives in the manifest's `lang` field (cli_speech_runpod's own
+# convention: canary_entry() in src/asr/data.py).
+AST_SOURCE_LANG = "en"
 AST_TARGET_LANG = "es"
 
 # Registry mapping language codes to their download resources

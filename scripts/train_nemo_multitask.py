@@ -19,6 +19,7 @@ Example (Nahuatl ASR LoRA fine-tuning on 24 GB GPU):
 import json
 import math
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -31,7 +32,12 @@ os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import click
 
-from utils.configs import AST_TARGET_LANG, LANG_CODES
+from utils.configs import AST_SOURCE_LANG, AST_TARGET_LANG, LANG_CODES
+from utils.logging_utils import get_logger
+
+# Root-logger proxy: setup_logging() in main() configures it; module scope only
+# needs the handle for helpers like ensure_tokenizers.
+logger = get_logger(__name__)
 
 SPECIAL_TASK_TOKENS = ["transcribe", "translate"]
 
@@ -43,6 +49,22 @@ def langs_for_task(task: str, lang: str) -> list[str]:
     if task == "ast":
         return [AST_TARGET_LANG]
     return [lang, AST_TARGET_LANG]
+
+
+def prompt_tokens_for_task(task: str, lang: str) -> list[str]:
+    """Extra spl_tokens prompt tokens a task needs without a sub-tokenizer.
+
+    AST manifests declare the Canary-native pair en->es (the source slot of a
+    low-resource language has no Canary token, so the prompt says |en|). |en|
+    is a Canary default token, not a new one: it needs the prompt token in the
+    vocab but no BPE model (there is no English text to train on).
+    """
+    extra = []
+    if task in ("ast", "multitask") and AST_SOURCE_LANG not in langs_for_task(
+        task, lang
+    ):
+        extra.append(AST_SOURCE_LANG)
+    return extra
 
 
 def check_manifests(manifests_dir: str, language_mode: str, task: str):
@@ -85,7 +107,9 @@ def check_manifests(manifests_dir: str, language_mode: str, task: str):
                 # Preflight: manifests hold absolute paths from the machine that
                 # built them; lhotse drops unloadable cuts silently (fault-tolerant
                 # loading), which starves training. Fail loudly instead.
-                want = (lang, lang if t == "asr" else AST_TARGET_LANG)
+                want = (
+                    (lang, lang) if t == "asr" else (AST_SOURCE_LANG, AST_TARGET_LANG)
+                )
                 got = (entry.get("source_lang"), entry.get("target_lang"))
                 if got != want:
                     sys.exit(
@@ -112,21 +136,42 @@ def check_manifests(manifests_dir: str, language_mode: str, task: str):
 
 
 def ensure_tokenizers(
-    tokenizer_root: str, langs: list[str], train_manifest: str, vocab_size: int
+    tokenizer_root: str,
+    langs: list[str],
+    train_manifest: str,
+    vocab_size: int,
+    prompt_tokens: list[str] | None = None,
 ):
     """Build the spl_tokens tokenizer and, if missing, per-language SentencePiece models.
 
     Tokenizer is trained only on the TRAIN manifest (never val/test), per NeMo
-    fine-tuning guidance.
+    fine-tuning guidance. `prompt_tokens` are language tokens the prompt uses
+    with no text to train on (the AST |en| source slot): they go in the
+    spl_tokens vocab only, never in `langs`.
     """
     from nemo.collections.common.tokenizers.canary_tokenizer import CanaryTokenizer
     from nemo.collections.common.tokenizers.sentencepiece_tokenizer import (
         create_spt_model,
     )
 
-    CanaryTokenizer.build_special_tokenizer(
-        SPECIAL_TASK_TOKENS + langs, os.path.join(tokenizer_root, "spl_tokens")
+    spl_tokens = (
+        SPECIAL_TASK_TOKENS
+        + langs
+        + [t for t in (prompt_tokens or []) if t not in langs]
     )
+    # NeMo reuses an existing tokenizer.model silently, so a spl_tokens vocab
+    # built by an older run (e.g. without the AST |en| slot) must be rebuilt
+    # when it lacks a token this run prompts with.
+    spl_dir = os.path.join(tokenizer_root, "spl_tokens")
+    vocab_file = os.path.join(spl_dir, "tokenizer.vocab")
+    if os.path.exists(vocab_file):
+        with open(vocab_file, encoding="utf-8") as fin:
+            have = {line.split("\t")[0] for line in fin}
+        missing = [t for t in spl_tokens if f"<|{t}|>" not in have]
+        if missing:
+            logger.info(f"Rebuilding {spl_dir}: missing prompt tokens {missing}")
+            shutil.rmtree(spl_dir)
+    CanaryTokenizer.build_special_tokenizer(spl_tokens, spl_dir)
     with open(train_manifest, encoding="utf-8") as fin:
         entries = [json.loads(line) for line in fin if line.strip()]
 
@@ -589,6 +634,7 @@ def main(
             langs,
             os.path.join(man_base, "train_manifest.json"),
             vocab_size,
+            prompt_tokens=prompt_tokens_for_task(task, lang),
         )
         logger.info(
             f"Tokenizers ready under {tokenizer_root} for langs: spl_tokens + {langs}"
@@ -631,6 +677,8 @@ def main(
         fault_tolerant=not strict_audio,
         print_batches=print_batches,
         prompt_lang=prompt_lang,
+        # The AST |en| source slot: a prompt token with no sub-tokenizer.
+        prompt_only_langs=prompt_tokens_for_task(task, lang),
     )
 
     last_ckpt = os.path.join(run_dir, "last.ckpt")

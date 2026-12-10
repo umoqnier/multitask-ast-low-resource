@@ -219,6 +219,7 @@ ds.tokenizer = fake_tok
 ds.prompt = None
 ds.prompt_format_fn = fake_prompt_fn
 ds.prompt_lang = "es"
+ds.prompt_only_langs = []
 ds.supported_langs = {"es"}
 
 cut = types.SimpleNamespace(
@@ -243,6 +244,20 @@ try:
     )
 except ValueError:
     pass
+
+# 3b. AST manifests declare Canary's own en->es pair, so with |en| registered as
+# a prompt-only language (spl_tokens vocab, no sub-tokenizer) nothing needs
+# remapping and the cut keeps its real en->es pair for the metric constraints.
+ds.prompt_only_langs = ["en"]
+ds.supported_langs = {"es"} | set(ds.prompt_only_langs)
+ast_cut = types.SimpleNamespace(
+    id="c2",
+    custom={"source_lang": "en", "target_lang": "es", "task": "ast"},
+    supervisions=[types.SimpleNamespace(language="es")],
+)
+ds._format_cut(ast_cut)
+assert seen_langs[-1] == ("en", "es", "es"), f"got {seen_langs[-1]}"
+assert ast_cut.custom["source_lang"] == "en" and ast_cut.custom["target_lang"] == "es"
 
 # 4. Test _restore_best_weights and _build_exp_name in train_nemo_multitask.py
 from scripts.train_nemo_multitask import _build_exp_name, _restore_best_weights

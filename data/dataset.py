@@ -31,6 +31,7 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         fault_tolerant: bool = True,
         print_batches: int = 0,
         prompt_lang: str | None = None,
+        prompt_only_langs: list[str] | None = None,
     ):
         super().__init__()
         self.tokenizer = tokenizer
@@ -41,7 +42,11 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         self.prompt = prompt
         self.prompt_format_fn = get_prompt_format_fn(Cut, self.prompt)
         self.print_batches = print_batches
+        # Languages a Canary model has no sub-tokenizer for: AST manifests
+        # declare the Canary-native pair en->es, and from-scratch AST trains
+        # only `es`, so |en| exists in spl_tokens without a BPE model.
         self.prompt_lang = prompt_lang
+        self.prompt_only_langs = list(prompt_only_langs or [])
         # NeMo 3.x CanaryTokenizer exposes tokenizers_dict; NeMo 2.4.x exposes
         # .langs. Supported languages = tokenizer langs minus the control-token
         # vocab; None only for tokenizers with no language registry at all.
@@ -53,6 +58,8 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
             self.supported_langs = (
                 {l for l in langs if l != "spl_tokens"} if langs else None
             )
+        if self.supported_langs is not None and prompt_only_langs:
+            self.supported_langs = self.supported_langs | set(prompt_only_langs)
 
     def _map_lang(self, lang: str | None) -> str | None:
         if not lang or self.supported_langs is None or lang in self.supported_langs:
@@ -65,7 +72,11 @@ class MyCanaryPromptedAudioToTextLhotseDataset(Dataset):
         )
 
     def _format_cut(self, cut: Cut):
-        if not self.prompt_lang and self.supported_langs is None:
+        if (
+            not self.prompt_lang
+            and not self.prompt_only_langs
+            and self.supported_langs is None
+        ):
             return self.prompt_format_fn(cut, self.prompt)
 
         # Bucket padding wraps cuts in a MixedCut, and the image's lhotse

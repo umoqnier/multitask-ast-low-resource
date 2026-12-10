@@ -20,11 +20,22 @@ if "click" not in sys.modules:
     _click.Choice = lambda choices: choices
     sys.modules["click"] = _click
 
-from scripts.train_nemo_multitask import check_manifests, langs_for_task
+from scripts.train_nemo_multitask import (
+    check_manifests,
+    langs_for_task,
+    prompt_tokens_for_task,
+)
 
 assert langs_for_task("asr", "nah") == ["nah"]
 assert langs_for_task("ast", "nah") == ["es"]
 assert langs_for_task("multitask", "nah") == ["nah", "es"]
+
+# |en| is the AST source prompt token: needed in spl_tokens, with no sub-tokenizer.
+assert prompt_tokens_for_task("ast", "azz") == ["en"]
+assert prompt_tokens_for_task("asr", "azz") == []
+assert prompt_tokens_for_task("multitask", "azz") == ["en"]
+# a task that already has an `en` sub-tokenizer needs no extra prompt token
+assert prompt_tokens_for_task("multitask", "en") == []
 
 
 def write_manifests(root, rows, lang="azz", task="multitask"):
@@ -61,7 +72,8 @@ with tempfile.TemporaryDirectory() as tmp:
             "text": "hola",
             "duration": 1.0,
             "task": "ast",
-            "source_lang": "azz",
+            "lang": "azz",
+            "source_lang": "en",
             "target_lang": "es",
             "audio_filepath": str(audio),
         },
@@ -83,8 +95,9 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     expect_exit(Path(tmp) / "strict", "ast")
 
-    # Stale manifests with placeholder language fields contradict the task.
-    stale = dict(rows[1], source_lang="en", target_lang="es")
+    # Stale manifests: AST built before the en->es prompt convention (source is
+    # the spoken language) contradicts the prompt the trainer will emit.
+    stale = dict(rows[1], source_lang="azz", target_lang="es")
     write_manifests(Path(tmp) / "stale", [stale])
     expect_exit(Path(tmp) / "stale", "multitask")
 
