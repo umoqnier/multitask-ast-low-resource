@@ -22,6 +22,7 @@ from transformers import T5ForConditionalGeneration, T5Tokenizer
 
 from datasets import load_dataset, load_dataset_builder
 from utils.configs import (
+    AST_SOURCE_LANG,
     AST_TARGET_LANG,
     FLEURS_PATH,
     MAPUCHE_DATASET_PATH,
@@ -75,16 +76,23 @@ def normalize_text(text: str) -> str:
 def normalize_entry(entry: dict, lang: str, task: str) -> dict:
     """Fill the task/language fields every manifest entry must carry.
 
-    The prompt formatter and the multitask metrics read source_lang/target_lang, so
-    an ASR row must say source==target==<lang> and an AST row source=<lang>,
-    target=es; the processors only know their own language.
+    The prompt formatter and the multitask metrics read source_lang/target_lang.
+    ASR rows say source==target==<lang>. AST rows say en->es, the direction
+    Canary knows: |en| and |es| are default Canary tokens (no <|azz|> exists and
+    none are added), same as the que/fleurs AST builders. The real spoken
+    language is preserved in entry["lang"].
     shortcut: --task is the authority for entries that carry no per-entry "task"
     field (map/que); upgrade when every processor emits it.
     """
     t = entry.get("task", task)
     entry["task"] = t
-    entry["source_lang"] = lang
-    entry["target_lang"] = lang if t == "asr" else AST_TARGET_LANG
+    if t == "asr":
+        entry["source_lang"] = lang
+        entry["target_lang"] = lang
+    else:
+        entry["source_lang"] = AST_SOURCE_LANG
+        entry["target_lang"] = AST_TARGET_LANG
+    entry.setdefault("lang", lang)  # the real language, not the prompt token
     entry.setdefault("pnc", "no")
     return entry
 

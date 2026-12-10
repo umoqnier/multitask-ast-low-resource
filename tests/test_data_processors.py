@@ -77,10 +77,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert EAFParser(all_translated).get_segments_with_tag(has_translation=False) == []
 
     # build_datasets.py writes the language IDs the prompts/metrics need, per task.
+    # AST uses Canary's own en->X pair (no <|azz|> token exists), keeping the
+    # spoken language in `lang` (cli_speech_runpod's canary_entry convention).
     asr_entry = normalize_entry({"task": "asr"}, "azz", "multitask")
     ast_entry = normalize_entry({"task": "ast"}, "azz", "multitask")
     assert (asr_entry["source_lang"], asr_entry["target_lang"]) == ("azz", "azz")
-    assert (ast_entry["source_lang"], ast_entry["target_lang"]) == ("azz", "es")
+    assert (ast_entry["source_lang"], ast_entry["target_lang"]) == ("en", "es")
+    assert ast_entry["lang"] == "azz"
     assert ast_entry["pnc"] == "no"
 
     # --max-examples must stop each split at its proportional budget BEFORE

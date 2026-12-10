@@ -46,6 +46,13 @@ make package                    # reproducible audio+manifest tarballs
 Runs resume automatically from `models/<exp_name>/last.ckpt`; use `--no-resume`
 (in `TRAIN_ARGS`) for a fresh run, and `--exp-name` to isolate experiments.
 
+AST manifests prompt the Canary-native pair `en->es` (`source_lang: en`,
+`target_lang: es`): Canary has no `<|azz|>` token and none are added, so the
+source slot uses the default `|en|` (the researcher's own que/fleurs builders
+do the same). The spoken language is kept in the manifest's `lang` field; ASR
+manifests use the real language on both slots and need `--prompt-lang es` only
+when fine-tuning a pretrained Canary (`make canary*` passes it).
+
 ### Training curves & logs
 
 Each run is keyed by its experiment name (`<exp>` below, printed at startup):
