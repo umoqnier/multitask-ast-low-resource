@@ -52,12 +52,34 @@ def langs_for_task(task: str, lang: str) -> list[str]:
 
 
 def prompt_tokens_for_task(task: str, lang: str) -> list[str]:
+<<<<<<< HEAD
     """Extra spl_tokens prompt tokens a task needs without a sub-tokenizer.
 
     AST manifests declare the Canary-native pair en->es (the source slot of a
     low-resource language has no Canary token, so the prompt says |en|). |en|
     is a Canary default token, not a new one: it needs the prompt token in the
     vocab but no BPE model (there is no English text to train on).
+=======
+    """Language prompt tokens a task needs in spl_tokens without a sub-tokenizer.
+
+    AST manifests declare the Canary-native pair en->es: no <|azz|> token
+    exists, so the source slot is |en| (the prompt formatter encodes the
+    source_lang/target_lang slots through spl_tokens, and Canary's own
+    que/fleurs builders in cli_speech_runpod do the same). |en| is a Canary
+    default token, not a new one, and needs no BPE model: nothing emits English
+    text, so it must never enter langs_for_task().
+
+    Who consumes the result:
+    - from-scratch runs (no --init-from-pretrained): this is the whole point.
+      We build spl_tokens ourselves from SPECIAL_TASK_TOKENS + langs, so |en|
+      is absent and the prompt formatter dies on it (KeyError in
+      CanaryTokenizer._tokenize_special_prompt). ensure_tokenizers() adds it to
+      the vocab; prompt_only_langs tells the dataset |en| is a legal prompt
+      language with no sub-tokenizer.
+    - pretrained runs: inert. The tokenizer comes from the .nemo file, whose
+      spl_tokens already ships ~1150 language tokens (incl. |en| and |es|), and
+      ensure_tokenizers() is not even called on that path.
+>>>>>>> 74e2537 (feat(ast): prompt the AST source with Canary's own |en| token)
     """
     extra = []
     if task in ("ast", "multitask") and AST_SOURCE_LANG not in langs_for_task(
