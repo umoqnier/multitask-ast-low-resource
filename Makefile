@@ -114,7 +114,7 @@ TRAIN = $(RUN_TRAIN) scripts/train_nemo_multitask.py \
 
 .PHONY: help sync test train train-server smoke canary canary-lora \
         canary-lora-server canary-server canary-pilot build build-fleurs stats audio-stats \
-        board package package-dry unpack clean
+        eval board package package-dry unpack clean
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z0-9_.-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -123,10 +123,11 @@ help: ## list targets
 sync: ## reinstall the .venv from the lockfile (only when deps change)
 	uv sync
 
-test: ## run the self-check suites (data, manifests, training fixes)
+test: ## run the self-check suites (data, manifests, evaluation, training fixes)
 	$(RUN) python tests/test_data_processors.py
 	$(RUN) python tests/test_manifest_norm.py
 	$(RUN) python tests/test_dataset_audio_stats.py
+	$(RUN) python tests/test_evaluate_nemo.py
 	$(RUN) python tests/test_training_fixes.py
 
 # ---- training (local .venv, NeMo 3.0.0) ------------------------------------
@@ -204,6 +205,9 @@ stats: ## manifest counts/durations/audio presence for the current LANG_MODE/TAS
 
 audio-stats: ## raw audio inventory under datasets/ (files, size, hours)
 	$(RUN) python scripts/dataset_audio_stats.py
+
+eval: ## evaluate a Canary model; e.g. make eval EVAL_ARGS='--manifest manifests/azz/ast/test_manifest.json'
+	$(RUN) python scripts/evaluate_nemo.py $(EVAL_ARGS)
 
 board: ## TensorBoard over logs/ (curves: val_wer/bleu, losses, lr; http://localhost:6006)
 	$(RUN) tensorboard --logdir logs --port 6006

@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "bert-score>=0.3.13",
     "click>=8.5.0",
     "datasets>=4.6.1",
     "huggingface-hub>=0.26.0",
@@ -23,6 +24,7 @@ dependencies = [
     # CUDA (GPU-accelerated) build. Flags to override:
     #   uv sync --extra cu130  -> explicit +cu130 build (download.pytorch.org)
     #   uv sync --extra cpu    -> CPU-only build
+    "sacrebleu>=2.6.0",
     "tensorboard>=2.21.0",
     "torch>=2.10.0",
     "torchcodec>=0.0.0.dev0",

@@ -48,6 +48,21 @@ make build LANG_MODE=azz TASK=asr
 make package                    # reproducible audio+manifest tarballs
 ```
 
+### Evaluate a Canary model
+
+Run per-task WER, SacreBLEU, chrF2++, and multilingual BERTScore against a
+test manifest. Optionally load a trained adapter and save metrics/transcription
+caches:
+
+```bash
+make eval EVAL_ARGS='--manifest manifests/azz/ast/test_manifest.json \
+  --adapter-path /path/to/adapter.pt \
+  --output-json results/azz_ast.json'
+```
+
+Omit `--adapter-path` to evaluate the base model. Use `--baseline` to save
+baseline and adapted results separately; `--max-samples` can limit quick runs.
+
 Runs resume automatically from `models/<exp_name>/last.ckpt`; use `--no-resume`
 (in `TRAIN_ARGS`) for a fresh run, and `--exp-name` to isolate experiments.
 
