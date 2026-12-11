@@ -607,7 +607,7 @@ def main(
                 dropout=lora_dropout,
             )
             patch_save_to(model)
-            patch_checkpoints(model)
+            patch_checkpoints(model, lora_config=rep)
             logger.info(
                 f"LoRA {rep['preset']}: r={rep['r']} alpha={rep['alpha']} (scale {rep['scaling']:g}) "
                 f"on {rep['layers']} layers; {rep['trainable_params'] / 1e6:.2f}M of "

@@ -50,18 +50,27 @@ make package                    # reproducible audio+manifest tarballs
 
 ### Evaluate a Canary model
 
-Run per-task WER, SacreBLEU, chrF2++, and multilingual BERTScore against a
-test manifest. Optionally load a trained adapter and save metrics/transcription
-caches:
+Run per-task WER, CER, SacreBLEU, chrF2++, and multilingual BERTScore against a
+test manifest. Pass a fine-tuned `.nemo` archive (full fine-tune, merged LoRA,
+or from-scratch), a Lightning `.ckpt` (full or slim LoRA), or omit `--model`
+to evaluate `--base-model`:
 
 ```bash
-make eval EVAL_ARGS='--manifest manifests/azz/ast/test_manifest.json \
-  --adapter-path /path/to/adapter.pt \
-  --output-json results/azz_ast.json'
+make eval EVAL_ARGS='--manifest manifests/azz/asr/test_manifest.json \
+  --model models/canary_1b_flash_azz_asr_lora_attn-ffn-r16/azz_asr_best.nemo \
+  --prompt-lang es \
+  --output-json results/azz_asr.json'
 ```
 
-Omit `--adapter-path` to evaluate the base model. Use `--baseline` to save
-baseline and adapted results separately; `--max-samples` can limit quick runs.
+Omit `--model` to evaluate `--base-model` (`nvidia/canary-1b-flash` by default).
+Pass `--prompt-lang es` for ASR manifests whose language (e.g. `azz`) is absent
+from pretrained Canary's tokenizer, matching training. By default evaluation scores
+normalized text (`no-pnc`) and writes per-utterance JSONL predictions (`pred_text`)
+alongside `--output-json`; pass `--pnc` to preserve punctuation & capitalization,
+`--baseline` to evaluate and save base-model vs fine-tuned results separately,
+and `--max-samples` to limit quick runs.
+Prediction caches are reused only when the model, manifest, and decoding options
+match the cache metadata; stale caches are regenerated.
 
 Runs resume automatically from `models/<exp_name>/last.ckpt`; use `--no-resume`
 (in `TRAIN_ARGS`) for a fresh run, and `--exp-name` to isolate experiments.

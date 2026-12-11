@@ -223,7 +223,7 @@ def base_fingerprint(model) -> float:
         )
 
 
-def patch_checkpoints(model) -> None:
+def patch_checkpoints(model, lora_config: dict | None = None) -> None:
     """Keep only trainable LoRA weights + buffers in Lightning .ckpt files."""
     orig_save, orig_load = model.on_save_checkpoint, model.on_load_checkpoint
 
@@ -239,6 +239,11 @@ def patch_checkpoints(model) -> None:
             "fingerprint": base_fingerprint(model),
             "kept": len(slim),
             "dropped": len(sd) - len(slim),
+            "lora_config": (
+                {key: lora_config[key] for key in ("preset", "r", "alpha")}
+                if lora_config
+                else {}
+            ),
         }
 
     def on_load_checkpoint(checkpoint):

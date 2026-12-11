@@ -160,7 +160,7 @@ class DummyCanary(nn.Module):
 m = DummyCanary()
 x = torch.randn(2, 8)
 out_before = m(x).detach()
-info = apply_lora(m, preset="attn-ffn-r16", r=4)
+info = apply_lora(m, preset="attn-ffn-r16", r=4, alpha=5.5)
 m.eval()
 assert info["layers"] == 4
 assert len(lora_layers(m)) == 4
@@ -173,7 +173,7 @@ out_lora = m(x).detach()
 assert not torch.allclose(out_lora, out_before)
 
 patch_save_to(m)
-patch_checkpoints(m)
+patch_checkpoints(m, lora_config=info)
 m.save_to("ignored.nemo")
 assert not any("lora_" in k for k in m.saved_sd), (
     "Merged .nemo must not contain lora_* keys"
@@ -185,6 +185,11 @@ ckpt = {"state_dict": {k: v.clone() for k, v in m.state_dict().items()}}
 m.on_save_checkpoint(ckpt)
 assert SLIM_KEY in ckpt
 assert ckpt[SLIM_KEY]["dropped"] > 0
+assert ckpt[SLIM_KEY]["lora_config"] == {
+    "preset": "attn-ffn-r16",
+    "r": 4,
+    "alpha": 5.5,
+}
 assert not any(k.endswith("linear_q.weight") for k in ckpt["state_dict"])
 
 m.on_load_checkpoint(ckpt)
